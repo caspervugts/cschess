@@ -97,7 +97,7 @@ Format: **#nr – titel** · datum · keuze · overwogen alternatieven · waarom
 - **Maar één T plant per ronde.** Kies je planten bij een tweede T, dan verhuist de plant-actie naar die unit (met melding). In de regels telt alleen de eerste plant-actie.
 - **Planten:** T op een bombsite-tegel kiest "💣 Plant bom" (knop of P). De unit staat die hele ronde stil. Leeft hij aan het eind van de ronde en zat hij niet in een duel, dan ligt de bom op zijn vakje.
 - **Defusen:** hetzelfde voor CT, staand op het vakje van de bom ("✂ Defuse").
-- **Timer:** de bom ontploft aan het eind van ronde (plantronde + 3), dus CT heeft 3 rondes. Defusen in de ontploffingsronde telt nog.
+- **Oorspronkelijke timer (vervangen door #24):** de bom ontploft aan het eind van ronde (plantronde + 3), dus CT heeft 3 rondes. Defusen in de ontploffingsronde telt nog.
 - **Winnen:** defuse → CT; ontploft → T; alle CT dood → T; alle T dood vóór het planten → CT; **alle T dood ná het planten → CT moet nog defusen** (T slaat dan de planbeurt over); rondelimiet zonder geplante bom → **CT wint** (was: gelijkspel).
 - De bom en de afteller zijn voor beide teams altijd zichtbaar, ook door de fog. Of een unit gaat planten of defusen, ziet alleen het eigen team tijdens het plannen.
 - Debug-panel: bom aan/uit en bom-timer. Met de bom uit geldt weer: rondelimiet = gelijkspel.
@@ -128,3 +128,7 @@ Kies per paddeel een tempo. Eén renstap kost één punt en één sluipstap twee
 
 ### #23 – Presentatie en testmodus
 Na proeven met 2.5D en isometrie blijft het bord voorlopig altijd in bovenaanzicht. Zo blijven de vakken tijdens het afspelen op dezelfde plek. Web Audio genereert de effecten lokaal. Naast Simple zijn Kade 7 en Kasbah beschikbaar. In de sandbox speel je beide kanten zonder mist of overdracht en kun je de stukken verslepen.
+
+
+### #24 – Retake na de plant
+De langste kortste routes van B naar A zijn 27 tegels op Simple, 25 op Kade 7 en 26 op Kasbah. De oude timer liet maar acht stappen over voor de rotatie. Met vijf rondes en een optionele CT-sprint van 10, 8 en 6 stappen kan CT maximaal 28 tegels afleggen vóór de defuseronde. Geluid en −15 procentpunt duelkans maken sprinten riskant. Test vooral of T nog genoeg tijd heeft om een hinderlaag te leggen.

@@ -1,3 +1,4 @@
+import { SPRINT_PENALTY } from "./config.js";
 import { directions, attackAngle } from "./facing.js";
 import { canSee, distance } from "./los.js";
 import { isWalkable } from "./map.js";
@@ -36,6 +37,7 @@ export function modifiers(map, unit, enemy, moved, supported, cfg) {
   const weapon = weaponBonus(unit, moved, dist, cfg.range);
   const cover = dist > 1 && attackAngle(enemy, unit) === "front" && holdsCorner(map, unit);
   return {
+    sprint: unit.sprint ? -SPRINT_PENALTY : 0,
     flank: angle === "flank" ? 10 : 0,
     rug: angle === "rug" ? 20 : 0,
     [dist > weaponRange(unit, cfg.range) ? "buiten bereik" : unit.weapon]: Math.round(weapon * 100),

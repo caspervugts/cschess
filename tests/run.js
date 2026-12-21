@@ -11,7 +11,7 @@ import { stepVision, visibleStep } from "../src/playback.js";
 import { holdsCorner, modifiers } from "../src/tactics.js";
 import { duelScene } from "../src/duel.js";
 import { parseMap } from "../src/map.js";
-import { defaultConfig, maxStepsFor } from "../src/config.js";
+import { defaultConfig, maxStepsFor, moveBudget, sprintLimit } from "../src/config.js";
 import { createGame, nextRound } from "../src/state.js";
 import { clickTile, undoStep, reachableTiles, stepsLeft } from "../src/planning.js";
 import { resolveRound, duelChance, checkWinner, canPlant, canDefuse } from "../src/rules.js";
@@ -533,7 +533,7 @@ for (const def of arenas) {
       const memory={T:createBotMemory(),CT:createBotMemory()};
       while(!game.winner) {
         for(const team of ["T","CT"]) planBot(game,m,team,createRng(seed*10+game.round),memory[team]);
-        for(const u of game.units) eq(stepsLeft(u,maxStepsFor(game.config,game.round))>=0,true);
+        for(const u of game.units) eq(stepsLeft(u,moveBudget(game,u))>=0,true);
         game=resolveRound(game,m,createRng(seed+game.round)).state;
         if(!game.winner) nextRound(game);
         if(game.round>25) throw Error("partij loopt door");
@@ -659,6 +659,122 @@ test("ongeldige orders wijzigen geen enkel stuk", () => {
     eq(rejected,true);
     eq(state,before);
   }
+});
+
+console.log("\nRetake");
+function retake(positions) {
+  const state = setup(positions);
+  state.round = 6;
+  state.bomb = {x:8,y:5,site:"A",plantedRound:5,explodesAfterRound:10};
+  return state;
+}
+test("alleen CT kan in de eerste drie rondes na de plant sprinten", () => {
+  const s = retake({T1:[1,1], CT1:[10,5]});
+  const ct = U(s,"CT1"), t = U(s,"T1");
+  for (const [i,limit] of [10,8,6,0,0].entries()) {
+    s.round = 6+i;
+    eq(sprintLimit(s,ct),limit);
+    eq(sprintLimit(s,t),0);
+    eq(moveBudget(s,ct),4);
+  }
+  s.bomb = null;
+  eq(sprintLimit(s,ct),0);
+});
+
+for (const def of arenas) {
+  test(def.name + ": verste route B → A en defuse binnen vijf rondes zonder tegenstand", () => {
+    const m = parseMap(def);
+    let s = createGame(m, cfg());
+    const ct = U(s,"CT1");
+    for (const u of s.units) u.alive = u === ct;
+    let longest = 0, goal;
+    m.tiles.forEach((row,y) => row.forEach((tile,x) => {
+      if (tile.zone !== "site_B") return;
+      for (const p of reachableTiles(m,{x,y,path:[]},600).values()) {
+        if (m.tiles[p.y][p.x].zone !== "site_A" || p.dist <= longest) continue;
+        longest = p.dist;
+        Object.assign(ct,{x,y});
+        goal = {x:p.x,y:p.y};
+      }
+    }));
+    eq(longest > 20,true);
+    s.round = 5;
+    s.bomb = {...goal,site:"A",plantedRound:5,explodesAfterRound:5+s.config.bombRounds};
+    const route = {...ct,path:[]};
+    clickTile(m,route,goal.x,goal.y,600);
+    eq(route.path.length,longest);
+    for (let i=0; i<4; i++) {
+      nextRound(s);
+      const runner = U(s,"CT1");
+      runner.sprint = i < 3;
+      runner.path = route.path.splice(0,moveBudget(s,runner));
+      s = resolveRound(s,m,always(0)).state;
+      eq(s.winner,null);
+      eq(U(s,"CT1").sprint,false);
+    }
+    nextRound(s);
+    eq(canDefuse(s,U(s,"CT1")),true);
+    eq(resolveRound(s,m,always(0)).state.winReason,"bomb");
+    U(s,"CT1").action = "defuse";
+    eq(resolveRound(s,m,always(0)).state.winReason,"defuse");
+  });
+}
+test("sprint kost 15 procentpunt en is hoorbaar op grotere afstand", () => {
+  const s = retake({T1:[1,1],CT1:[8,1]});
+  const ct = U(s,"CT1");
+  ct.path = P([7,1]);
+  const firstDuel = () => resolveRound(s,testMap,always(0)).frames[1].events.find(e=>e.type==="duel");
+  const regular = firstDuel();
+  ct.sprint = true;
+  const sprint = firstDuel();
+  eq(sprint.factors.CT1.sprint,-15);
+  eq(Math.round((sprint.chanceA-regular.chanceA)*100),15);
+  const t = U(s,"T1");
+  t.facing = "W";
+  const hear = () => footsteps(testMap,testMap,[t,ct],[ct],"T",6).length;
+  for (const [x,y] of [[8,1],[7,3]]) {
+    Object.assign(ct,{x,y});
+    Object.assign(t,{x:y===1?1:3,y});
+    ct.sprint = false;
+    eq(hear(),0);
+    ct.sprint = true;
+    eq(hear(),1);
+  }
+});
+test("PvP accepteert sprinten per CT en weigert sluipen, te lange paden en ongeldige teams", () => {
+  const s = retake({T1:[1,5],CT1:[10,1],CT2:[10,2]});
+  const ct = U(s,"CT1");
+  ct.sprint = true;
+  ct.path = P([9,1],[8,1],[7,1],[6,1],[5,1],[4,1],[3,1],[2,1],[1,1],[1,2]);
+  const copy = structuredClone(s);
+  U(copy,"CT1").sprint = false;
+  U(copy,"CT1").path = [];
+  applyPlan(copy,testMap,"CT",planFor(s,"CT"));
+  eq(resolveRound(copy,testMap,always(0)),resolveRound(s,testMap,always(0)));
+  const reject = (team, change) => {
+    const plan = structuredClone(planFor(s,team));
+    change(plan[0]);
+    let failed = false;
+    try { applyPlan(copy,testMap,team,plan); } catch { failed = true; }
+    eq(failed,true);
+  };
+  reject("CT",p=>p.sprint=false);
+  reject("CT",p=>p.path.push({x:1,y:3}));
+  reject("CT",p=>p.path=[{x:9,y:1,quiet:true}]);
+  reject("T",p=>Object.assign(p,{sprint:true,path:P([2,5])}));
+  copy.round++;
+  reject("CT",()=>{});
+});
+test("CT-bot sprint naar een verre bom en blijft staan om te defusen", () => {
+  const s = retake({CT1:[1,5]});
+  const ct = U(s,"CT1");
+  const plan = () => planBot(s,testMap,"CT",createRng(42),createBotMemory());
+  plan();
+  eq(ct.sprint,true);
+  eq(ct.path.some(p=>p.quiet),false);
+  ct.x = 8;
+  plan();
+  eq([ct.action,ct.sprint],["defuse",false]);
 });
 
 console.log(failed ? `\n${failed} test(s) gefaald\n` : "\nAlle tests geslaagd\n");

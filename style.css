@@ -442,3 +442,8 @@ summary { cursor:pointer; }
 #pvp #link-create, #pvp #link-manual { width:100%; min-height:44px; margin-bottom:10px; }
 #pvp #link-share { min-width:45%; margin-right:6px; }
 #pvp { max-height:92dvh; overflow:auto; }
+
+#facing #sprint-info[hidden] { display:none; }
+#facing #sprint-info { margin:5px 0; color:#ffcb86; font-size:12px; font-weight:700; }
+#facing #pace #sprint[aria-pressed=true] { background:#ffc36f; }
+#facing #pace:has(#sprint:not([hidden])) button { padding-inline:1px; font-size:12px; }

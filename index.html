@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>CS Chess</title>
-  <link rel="stylesheet" href="style.css?v=13">
+  <link rel="stylesheet" href="style.css?v=14">
 </head>
 <body>
   <header>
@@ -42,8 +42,10 @@
         <div id="pace">
           <button id="run">Ren · 1</button>
           <button id="sneak">Sluip · 2</button>
+          <button id="sprint" hidden>Sprint</button>
           <button id="smoke">Rook</button>
         </div>
+        <div id="sprint-info" hidden></div>
         <p id="aim-label"></p>
         <div role="group" aria-labelledby="aim-label">
           <button data-aim="">Auto</button>
@@ -76,6 +78,7 @@
         <summary>Besturing</summary>
         <ul>
           <li>Kies Ren (1 punt) of Sluip (2 punten) vóór elke route. Een turquoise streep onder het nummer betekent stil bewegen. Gouden geluidsgolven markeren een gebied, geen exact vakje.</li>
+          <li>Na de plant heeft CT vijf rondes, inclusief één volledige ronde om te defusen. Sprint in de eerste drie rondes tot 10, 8 of 6 vakken. De hele route is luider en kost 15 procentpunt duelkans. Sluipen kan dan niet.</li>
           <li>Rook vervangt de route. Kies een vloervak binnen 5 tegels. De 3×3 wolk blokkeert zicht gedurende deze en de volgende ronde. Druk opnieuw om te annuleren.</li>
           <li>Hoekdekking geeft +10 als je aan het einde van een muur naar de open ruimte kijkt en de tegenstander voor je staat, verder dan één tegel.</li>
           <li>Geel toont overlap op de geplande eindposities. Voor +15 steun moeten jullie tegelijk dezelfde vijand kunnen beschieten. De helper stopt en krijgt die stap geen extra duel tegen dat doel.</li>
@@ -191,33 +194,34 @@
   <script type="importmap">
     {
       "imports": {
-        "./src/peer.js": "./src/peer.js?v=13",
-        "./src/pvp.js": "./src/pvp.js?v=11",
-        "./src/bot.js": "./src/bot.js?v=11",
-        "./src/config.js": "./src/config.js?v=11",
-        "./src/debug.js": "./src/debug.js?v=11",
-        "./src/duel.js": "./src/duel.js?v=11",
-        "./src/effects.js": "./src/effects.js?v=11",
-        "./src/facing.js": "./src/facing.js?v=11",
-        "./src/field.js": "./src/field.js?v=11",
-        "./src/input.js": "./src/input.js?v=11",
-        "./src/los.js": "./src/los.js?v=11",
-        "./src/map.js": "./src/map.js?v=11",
-        "./src/maps/arenas.js": "./src/maps/arenas.js?v=11",
-        "./src/maps/simple.js": "./src/maps/simple.js?v=11",
-        "./src/planning.js": "./src/planning.js?v=11",
-        "./src/playback.js": "./src/playback.js?v=11",
-        "./src/projection.js": "./src/projection.js?v=11",
-        "./src/render.js": "./src/render.js?v=11",
-        "./src/rng.js": "./src/rng.js?v=11",
-        "./src/rules.js": "./src/rules.js?v=11",
-        "./src/sound.js": "./src/sound.js?v=11",
-        "./src/state.js": "./src/state.js?v=11",
-        "./src/tactics.js": "./src/tactics.js?v=11",
-        "./src/weapons.js": "./src/weapons.js?v=11"
+        "./src/invite.js": "./src/invite.js?v=14",
+        "./src/peer.js": "./src/peer.js?v=14",
+        "./src/pvp.js": "./src/pvp.js?v=14",
+        "./src/bot.js": "./src/bot.js?v=14",
+        "./src/config.js": "./src/config.js?v=14",
+        "./src/debug.js": "./src/debug.js?v=14",
+        "./src/duel.js": "./src/duel.js?v=14",
+        "./src/effects.js": "./src/effects.js?v=14",
+        "./src/facing.js": "./src/facing.js?v=14",
+        "./src/field.js": "./src/field.js?v=14",
+        "./src/input.js": "./src/input.js?v=14",
+        "./src/los.js": "./src/los.js?v=14",
+        "./src/map.js": "./src/map.js?v=14",
+        "./src/maps/arenas.js": "./src/maps/arenas.js?v=14",
+        "./src/maps/simple.js": "./src/maps/simple.js?v=14",
+        "./src/planning.js": "./src/planning.js?v=14",
+        "./src/playback.js": "./src/playback.js?v=14",
+        "./src/projection.js": "./src/projection.js?v=14",
+        "./src/render.js": "./src/render.js?v=14",
+        "./src/rng.js": "./src/rng.js?v=14",
+        "./src/rules.js": "./src/rules.js?v=14",
+        "./src/sound.js": "./src/sound.js?v=14",
+        "./src/state.js": "./src/state.js?v=14",
+        "./src/tactics.js": "./src/tactics.js?v=14",
+        "./src/weapons.js": "./src/weapons.js?v=14"
       }
     }
   </script>
-  <script type="module" src="src/main.js?v=13"></script>
+  <script type="module" src="src/main.js?v=14"></script>
 </body>
 </html>

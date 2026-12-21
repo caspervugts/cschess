@@ -5,7 +5,7 @@ import { canSee, distance, updateLastSeen } from "./los.js";
 import { weaponRange, weaponBonus } from "./weapons.js";
 import { directionTo, attackAngle } from "./facing.js";
 import { modifiers, supporter, total } from "./tactics.js";
-import { maxStepsFor } from "./config.js";
+import { moveBudget, sprintLimit } from "./config.js";
 
 /** Kan deze unit hier de bom planten? (T, op een bombsite, nog geen bom) */
 export function canPlant(map, state, unit) {
@@ -68,7 +68,13 @@ export function resolveRound(state, map, rng) {
   const preparing = new Set();
   const frames = [{ tick: 0, positions: snapshot(units, step), events: [] }];
 
-  const ticks = maxStepsFor(cfg, next.round);
+  // Een langere CT-route geeft andere units geen extra tijd voor geblokkeerde stappen.
+  const normal = moveBudget(next);
+  let ticks = normal;
+  for (const u of units) {
+    u.sprint = !!(u.sprint && sprintLimit(next,u) && u.path.length && !u.path.some(p => p.quiet));
+    if (u.sprint) ticks = Math.max(ticks, Math.min(u.path.length, moveBudget(next,u)));
+  }
   for (let tick = 1; tick <= ticks; tick++) {
     const events = tick === 1 ? [...throws] : [];
     const live = units.filter((u) => u.alive);
@@ -77,6 +83,10 @@ export function resolveRound(state, map, rng) {
     // --- 1. Beweging ---
     const wants = new Map();
     for (const u of live) {
+      if (tick > moveBudget(next,u)) {
+        preparing.delete(u);
+        continue;
+      }
       const target = u.path[step[u.id]];
       if (target?.quiet && !preparing.has(u)) {
         preparing.add(u);
@@ -200,7 +210,9 @@ export function resolveRound(state, map, rng) {
     updateLastSeen(map, next); // na de duels: ghosts van gesneuvelde vijanden opruimen
     frames.push({ tick, positions: snapshot(units, step), events });
 
-    if (!units.some((u) => u.alive && u.team === "T") || !units.some((u) => u.alive && u.team === "CT")) break;
+    // Na de plant moet CT ook na het laatste duel zijn route kunnen afmaken.
+    if (!units.some(u => u.alive && u.team === "CT") ||
+        (!next.bomb && !units.some(u => u.alive && u.team === "T"))) break;
   }
 
   // --- Bom: planten, defusen, ontploffen (aan het eind van de ronde) ---
@@ -240,7 +252,7 @@ export function resolveRound(state, map, rng) {
   }
   frames[frames.length - 1].events.push(...endEvents.map((e) => ({ tick: frames.length - 1, ...e })));
 
-  for (const u of next.units) { u.path = []; u.action = null; u.aim = null; u.smokeTarget = null; u.quiet = false; }
+  for (const u of next.units) { u.path = []; u.action = null; u.aim = null; u.smokeTarget = null; u.quiet = false; u.sprint = false; }
   const result = checkWinner(next);
   next.winner = result?.winner ?? null;
   next.winReason = result?.reason ?? null;

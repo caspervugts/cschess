@@ -11,7 +11,7 @@ import { clearBoard } from "./projection.js";
 import { drawSmoke, drawNoise, drawTargets } from "./effects.js";
 import { enableSound, sound } from "./sound.js";
 import { parseMap } from "./map.js";
-import { defaultConfig, maxStepsFor } from "./config.js";
+import { defaultConfig, moveBudget, sprintLimit, SPRINT_PENALTY } from "./config.js";
 import {
   createGame, aliveUnits, unitAt, planningTeam, confirmPlan, finishHandover, nextRound,
 } from "./state.js";
@@ -193,8 +193,8 @@ function currentTeam() {
   return planningTeam(state);
 }
 
-function maxSteps() {
-  return maxStepsFor(state.config, state.round);
+function maxSteps(unit = selectedUnit()) {
+  return moveBudget(state, unit);
 }
 
 function selectedUnit() {
@@ -223,6 +223,7 @@ function onTileClick(x, y) {
   const sel = selectedUnit();
   if (ui.throwing && sel) {
     if (!canThrow(map,sel,{x,y})) return setMessage("Kies een paars vak binnen werpbereik.");
+    sel.sprint = false;
     sel.smokeTarget = {x,y};
     sel.path = [];
     sel.action = null;
@@ -250,6 +251,7 @@ function onAction() {
   if (!sel || !currentTeam() || anim) return;
   ui.throwing = false;
   sel.smokeTarget = null;
+  if (sel.action || canDefuse(state,sel)) sel.sprint = false;
   if (sel.action) sel.action = null;
   else if (canPlant(map, state, sel)) {
     // maar één T plant per ronde: plant-actie verhuist van een eventuele teamgenoot
@@ -289,7 +291,7 @@ function onConfirm() {
   if (ui.throwing || ui.dragging) return;
   if (sandbox() && state.phase === "plan_T") {
     baseline = structuredClone(state);
-    for (const u of baseline.units) Object.assign(u, {path:[], aim:null, action:null, smokeTarget:null, quiet:false});
+    for (const u of baseline.units) Object.assign(u, {path:[], aim:null, action:null, smokeTarget:null, quiet:false, sprint:false});
   }
   if (online) return lockPlan();
   confirmPlan(state);
@@ -649,7 +651,7 @@ function draw() {
   if (reach.size) drawReachable(ctx, reach.values(), TILE_SIZE, team);
 
   // de bom is voor beide teams bekend
-  if (state.bomb) drawBomb(ctx, state.bomb, state.round, TILE_SIZE);
+  if (state.bomb) drawBomb(ctx, state.bomb, bombRound(), TILE_SIZE);
 
   // paden: tijdens planning alleen die van het eigen team (behalve in spiekmodus)
   for (const u of aliveUnits(state)) {
@@ -707,6 +709,11 @@ const REASON_TEXT = {
     : `Rondelimiet (${state.config.roundLimit}) bereikt.`,
 };
 
+// Tussen rondes is de zojuist afgespeelde beurt al verbruikt.
+function bombRound() {
+  return state.round + (state.phase === "resolved" ? 1 : 0);
+}
+
 function renderPanel() {
   const team = currentTeam();
   const phase = state.phase;
@@ -731,17 +738,19 @@ function renderPanel() {
 
   const alive = (t) => aliveUnits(state, t).length;
   const b = state.bomb;
+  const remaining = b ? b.explodesAfterRound - bombRound() + 1 : 0;
+  const countdown = remaining === 1 ? "laatste ronde" : `${remaining} rondes`;
   const bombText = !b ? ""
     : b.defused ? " · ✂ bom gedefused"
     : b.exploded ? " · 💥 bom ontploft"
-    : ` · 💣 bom op ${b.site}, ontploft na ronde ${b.explodesAfterRound}`;
+    : ` · 💣 bom op ${b.site} · ${countdown} om te defusen`;
   el.status.textContent =
     `Map: ${map.name} · Ronde ${state.round}/${state.config.roundLimit} · T ${alive("T")} – ${alive("CT")} CT${bombText}`;
 
   $("round-status").textContent = `Ronde ${state.round}/${state.config.roundLimit}`;
   $("alive-status").textContent = `T ${alive("T")} – ${alive("CT")} CT`;
   $("bomb-status").textContent = !b ? "" : b.defused ? "Ontmanteld" : b.exploded ? "Ontploft"
-    : `💣 ${b.site} · t/m R${b.explodesAfterRound}`;
+    : `💣 ${b.site} · ${countdown}`;
 
   $("cloud-status").hidden = !state.clouds.length;
   $("cloud-status").textContent = state.clouds.map(c => `Rook t/m ronde ${c.until}`).join(" · ");
@@ -752,11 +761,12 @@ function renderPanel() {
   for (const u of team ? aliveUnits(state, team) : []) {
     const li = document.createElement("li");
     li.className = u.id === ui.selectedId ? "selected" : "";
-    const left = stepsLeft(u, maxSteps());
+    const budget = maxSteps(u);
+    const left = stepsLeft(u, budget);
     const what = u.action === "plant" ? "💣 planten"
       : u.action === "defuse" ? "✂ defusen"
       : u.smokeTarget ? "Rook"
-      : u.path.length ? `${maxSteps()-left}/${maxSteps()} pt${left === 0 ? " ✓" : ""}`
+      : u.path.length ? `${u.sprint ? "⚡ " : ""}${budget-left}/${budget} pt${left === 0 ? " ✓" : ""}`
       : "stilstaan";
     li.setAttribute("role", "button");
     li.setAttribute("aria-pressed", String(u.id === ui.selectedId));
@@ -789,7 +799,13 @@ function renderPanel() {
     $("smoke").disabled = !sel.smokeTarget && left <= 0;
     $("smoke").textContent = sel.smokeTarget || ui.throwing ? "× Rook" : "Rook · " + left;
     $("smoke").setAttribute("aria-pressed",!!sel.smokeTarget || ui.throwing);
-    $("run").setAttribute("aria-pressed",!sel.quiet);
+    const limit = sprintLimit(state,sel);
+    $("sprint").hidden = !limit;
+    $("sprint").textContent = "Sprint " + limit;
+    $("sprint").setAttribute("aria-pressed",sel.sprint);
+    $("sprint-info").hidden = !sel.sprint;
+    $("sprint-info").textContent = `Sprint · luider · −${SPRINT_PENALTY} procentpunt in duels`;
+    $("run").setAttribute("aria-pressed",!sel.quiet && !sel.sprint);
     $("sneak").setAttribute("aria-pressed",sel.quiet);
     const dir = directions[plannedFacing(sel)];
     const covered = holdsCorner(map, { ...pathEnd(sel), facing: plannedFacing(sel) });
@@ -797,7 +813,7 @@ function renderPanel() {
       ? `Hoekdekking vooraan +${COVER} bij afstand > 1` : "Geen hoekdekking";
     document.getElementById("support-hint").textContent = `Geel · mogelijke steun +${SUPPORT}`;
     document.getElementById("aim-label").textContent = `Kijkrichting ${sel.id} · ${dir.label} ${dir.arrow}`;
-    for (const btn of facingPanel.querySelectorAll("button")) {
+    for (const btn of facingPanel.querySelectorAll("[data-aim]")) {
       btn.setAttribute("aria-pressed", String(btn.dataset.aim === (sel.aim ?? "")));
     }
   }
@@ -911,10 +927,20 @@ $("restore").onclick = () => {
   selectFirstUnit();
   update();
 };
-for (const mode of ["run","sneak"]) $(mode).onclick = () => {
-  selectedUnit().quiet = mode === "sneak";
+for (const mode of ["run","sneak","sprint"]) $(mode).onclick = () => {
+  const sel = selectedUnit();
+  if (!sel || !currentTeam() || anim) return;
+  if (mode === "sprint") {
+    if (!sprintLimit(state,sel)) return;
+    if (sel.path.some(p => p.quiet)) return setMessage("Verwijder eerst de sluipstappen om te sprinten.");
+    sel.action = null;
+  } else if (sel.sprint && stepsLeft(sel, moveBudget(state)) < 0) {
+    return setMessage("Kort de sprint eerst in of wis het pad.");
+  }
+  sel.sprint = mode === "sprint";
+  sel.quiet = mode === "sneak";
   ui.throwing = false;
-  selectedUnit().smokeTarget = null;
+  sel.smokeTarget = null;
   setMessage("");
   update();
 };

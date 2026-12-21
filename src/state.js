@@ -21,7 +21,7 @@ export function createGame(map, config) {
         team,
         x: spawns[i].x,
         y: spawns[i].y,
-        alive: true, quiet: false, smokeTarget: null,
+        alive: true, sprint: false, quiet: false, smokeTarget: null,
         weapon: loadout[i] ?? "Rifle",
         facing: team === "T" ? "N" : "S",
         aim: null, // gekozen richting op de bestemming
@@ -81,7 +81,7 @@ export function finishHandover(state) {
 
 /** Na het afspelen: volgende ronde, via overdrachtscherm naar T. */
 export function nextRound(state) {
-  for (const u of state.units) { u.path = []; u.action = null; }
+  for (const u of state.units) { u.path = []; u.action = null; u.sprint = false; }
   state.round += 1;
   state.clouds = state.clouds.filter(c => c.until >= state.round);
   state.phase = "handover";

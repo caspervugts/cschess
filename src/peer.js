@@ -1,6 +1,6 @@
 import { inviteSession, inviteUrl, isInvite } from "./invite.js";
 const $ = id => document.getElementById(id);
-const prefix = "CS11-";
+const prefix = "CS14-";
 const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(16)),
   n => n.toString(16).padStart(2,"0")).join("");
 const encode = (description, room, answer) =>
@@ -130,7 +130,7 @@ export function setupPeer({start, receive, lost}) {
       if (["failed","closed"].includes(conn.connectionState)) ended();
     };
     function attach(dc) {
-      if (pc !== conn || channel || dc.label !== "cschess-11") return dc.close();
+      if (pc !== conn || channel || dc.label !== "cschess-14") return dc.close();
       channel = dc;
       dc.onclose = dc.onerror = ended;
       dc.onopen = () => {
@@ -140,7 +140,7 @@ export function setupPeer({start, receive, lost}) {
       };
       dc.onmessage = event => { if (pc === conn) incoming(event); };
     }
-    if (host) attach(conn.createDataChannel("cschess-11"));
+    if (host) attach(conn.createDataChannel("cschess-14"));
     else conn.ondatachannel = e => attach(e.channel);
     return conn;
   }

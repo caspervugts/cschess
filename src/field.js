@@ -29,7 +29,8 @@ export function footsteps(map, terrain, live, runners, team, range) {
   const listeners = live.filter(u => u.team === team);
   for (const u of runners) {
     if (u.team === team || vision.has(`${u.x},${u.y}`)) continue;
-    if (!listeners.some(l => distance(l,u) <= (hasLOS(terrain,l,u) ? 5 : 3))) continue;
+    const open = u.sprint ? 8 : 5, behindWall = u.sprint ? 5 : 3;
+    if (!listeners.some(l => distance(l,u) <= (hasLOS(terrain,l,u) ? open : behindWall))) continue;
     const x = 4 * Math.floor(u.x / 4) + 1.5;
     const y = 4 * Math.floor(u.y / 4) + 1.5;
     zones.set(`${x},${y}`, {x,y});
@@ -41,7 +42,7 @@ export function relocate(map, state, id, pos) {
   const u = state.units.find(v => v.id === id && v.alive);
   if (!u || !isWalkable(map,pos.x,pos.y) ||
       state.units.some(v => v.alive && v.x === pos.x && v.y === pos.y)) return false;
-  Object.assign(u, {x:pos.x, y:pos.y, path:[], action:null, aim:null, smokeTarget:null});
+  Object.assign(u, {x:pos.x, y:pos.y, sprint:false, path:[], action:null, aim:null, smokeTarget:null});
   state.lastSeen = {T:{}, CT:{}};
   state.heard = {T:[], CT:[]};
   updateLastSeen(field(map,state.clouds),state);

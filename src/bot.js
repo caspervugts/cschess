@@ -10,7 +10,7 @@
 
 import { field, canThrow } from "./field.js";
 import { isWalkable } from "./map.js";
-import { maxStepsFor } from "./config.js";
+import { moveBudget, sprintLimit } from "./config.js";
 import { canPlant, canDefuse } from "./rules.js";
 import { directions, plannedFacing } from "./facing.js";
 import { weaponRange } from "./weapons.js";
@@ -32,14 +32,15 @@ export function createBotMemory() {
  */
 export function planBot(state, map, team, rng, mem) {
   const units = state.units.filter((u) => u.alive && u.team === team);
-  for (const u of units) { u.path = []; u.action = null; u.aim = null; u.smokeTarget = null; }
+  for (const u of units) { u.path = []; u.sprint = false; u.action = null; u.aim = null; u.smokeTarget = null; }
   if (!units.length) return;
 
   mem.sites ??= siteTiles(map);
   mem.noise ??= {};
   for (const u of units) mem.noise[u.id] ??= makeNoise(map, rng);
 
-  const ctx = { state, map, rng, mem, steps: maxStepsFor(state.config, state.round) };
+  const normal = moveBudget(state);
+  const ctx = { state, map, rng, mem, steps: sprintLimit(state,units[0]) || normal };
   if (team === "T") planT(ctx, units);
   else planCT(ctx, units);
 
@@ -48,7 +49,8 @@ export function planBot(state, map, team, rng, mem) {
   let thrown = false;
   for (const u of units) {
     if (u.action) continue;
-    const spare = Math.min(u.path.length, ctx.steps - u.path.length);
+    u.sprint = u.path.length > normal;
+    const spare = u.sprint ? 0 : Math.min(u.path.length, normal - u.path.length);
     for (let i = 0; i < spare; i++) u.path[u.path.length - 1 - i].quiet = true;
     if (!thrown && !state.bomb && state.grenades[team] && !state.clouds.length &&
         u.path.length >= 3 && heard.some(p => distance(p,u) < 6)) {

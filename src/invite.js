@@ -10,12 +10,12 @@ export function inviteUrl(page, token) {
 
 export function inviteSession({hosting, token, ready, connected, message, fail}) {
   let peer, connection, closed = false, joined = false;
-  const name = "cschess13-" + token;
+  const name = "cschess14-" + token;
   const unavailable = "Geen verbinding. Houd beide schermen open en probeer een nieuwe link of gebruik de codes.";
   let timeout = setTimeout(() => fail(unavailable), 30000);
 
   function attach(dc) {
-    if (!dc || closed || connection || dc.label !== "cschess13") {
+    if (!dc || closed || connection || dc.label !== "cschess14") {
       dc?.close();
       return;
     }
@@ -61,7 +61,7 @@ export function inviteSession({hosting, token, ready, connected, message, fail})
       if (hosting) {
         clearTimeout(timeout);
         ready();
-      } else attach(peer.connect(name, {label:"cschess13",serialization:"raw",reliable:true}));
+      } else attach(peer.connect(name, {label:"cschess14",serialization:"raw",reliable:true}));
     });
   }
   connect().catch(() => { if (!closed) fail(unavailable); });

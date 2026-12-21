@@ -100,8 +100,17 @@ Buiten het eigen bereik geldt bij terugschieten −20 in plaats van de normale w
 
 - Elke levende T op een **bombsite-tegel** (A of B) kan "💣 Plant bom" kiezen. De unit staat die ronde stil. Er kan maar **één T per ronde** planten.
 - Leeft hij aan het eind van de ronde en zat hij niet in een duel, dan ligt de bom op dat vakje.
-- De bom ontploft aan het eind van de **3e ronde na het planten**. Beide teams zien de bom en de afteller.
+- De bom ontploft aan het eind van de **5e ronde na het planten**. Beide teams zien de bom en de afteller.
 - CT op het vakje van de bom kan "✂ Defuse" kiezen: ook een ronde stilstaan, ook onderbroken door een duel.
+
+### Retake
+
+Beide teams krijgen na de plant normaal vier punten per unit. CT kan per unit en per ronde **Sprint** kiezen voor de hele route. Vanaf de eerste ronde na het planten zijn de sprintlimieten 10, 8 en 6 stappen. De laatste twee rondes gelden de normale vier punten. Defusen kost nog steeds een volledige ronde en mag in de laatste ronde.
+
+- Een sprinter is buiten beeld hoorbaar tot acht tegels op open terrein of vijf achter een muur. De tegenstander hoort alleen de gebruikelijke geluidszone.
+- Sprinten geeft die ronde −15 procentpunt in elk duel, ook als de route al is afgelegd. Zonder geplande beweging geldt geen straf. De uiteindelijke winkans blijft begrensd op 10–90%.
+- Een sprint bevat geen sluipstappen. Rook gooien of defusen vervangt de sprint. Om terug te schakelen naar lopen moet de route binnen het gewone budget passen.
+- De CT-bot sprint voor routes die langer zijn dan het normale budget. Na uitschakeling van de laatste T kunnen de overgebleven CT’s hun route nog afmaken.
 
 ## Winnen
 
