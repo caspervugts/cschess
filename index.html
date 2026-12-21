@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="nl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CS Chess – demo</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <h1>CS Chess</h1>
+    <span id="status">Demo v0</span>
+  </header>
+
+  <main>
+    <canvas id="board" width="768" height="768"></canvas>
+
+    <aside id="panel">
+      <h2 id="phase-title">Planfase</h2>
+      <ul id="unit-list"></ul>
+
+      <div class="buttons">
+        <button id="btn-undo" title="Backspace / Z / rechtermuisknop">↶ Stap terug</button>
+        <button id="btn-clear" title="Delete / C">Pad wissen</button>
+        <button id="btn-action" class="action" title="P" hidden></button>
+        <button id="btn-confirm" class="primary" title="Enter">Klaar ✓</button>
+        <button id="btn-next-round" class="primary" hidden>Volgende ronde →</button>
+        <button id="btn-restart" class="primary" hidden>Opnieuw spelen ↻</button>
+      </div>
+
+      <p id="message"></p>
+
+      <h3>Verloop</h3>
+      <ol id="event-log"></ol>
+
+      <details class="help">
+        <summary>Besturing</summary>
+        <ul>
+          <li>Klik een eigen unit om te selecteren.</li>
+          <li>Klik een gemarkeerde tegel: pad wordt verlengd (ronde 1: max 8 stappen, ronde 2: 6, daarna 4).</li>
+          <li>Klik op een stap in het pad: pad inkorten tot daar.</li>
+          <li>Klik op de unit zelf: pad wissen (= stilstaan).</li>
+          <li>Rechtermuisknop / Backspace: stap terug.</li>
+          <li>T op een bombsite: 💣 Plant bom (P). CT op de bom: ✂ Defuse (P). De unit staat dan de hele ronde stil; een duel onderbreekt het.</li>
+          <li>Enter: plan bevestigen. Esc: deselecteren.</li>
+          <li>Tegen de bot: na "Klaar" plant de bot meteen en wordt de ronde afgespeeld.</li>
+        </ul>
+      </details>
+      <details id="debug" class="debug">
+        <summary>Debug</summary>
+
+        <fieldset>
+          <legend>Spelregels <small id="dbg-pending"></small></legend>
+          <label>Bereik (tegels)
+            <input id="dbg-range" type="number" min="1" max="20" step="1"></label>
+          <label>Stappen per ronde
+            <input id="dbg-steps" type="text" placeholder="8,6,4"></label>
+          <label>Bonus stilstaan (%)
+            <input id="dbg-hold" type="number" min="0" max="40" step="5"></label>
+          <label>Rondelimiet
+            <input id="dbg-limit" type="number" min="1" max="99" step="1"></label>
+          <label class="check"><input id="dbg-bomb" type="checkbox"> Bom planten</label>
+          <label>Bom-timer (rondes)
+            <input id="dbg-bomb-rounds" type="number" min="1" max="10" step="1"></label>
+        </fieldset>
+
+        <fieldset>
+          <legend>Weergave</legend>
+          <label>Animatiesnelheid
+            <select id="dbg-speed">
+              <option value="0.5">0,5×</option>
+              <option value="1" selected>1×</option>
+              <option value="2">2×</option>
+              <option value="4">4×</option>
+            </select></label>
+          <label class="check"><input id="dbg-fog" type="checkbox"> Fog of war</label>
+          <label class="check"><input id="dbg-reveal" type="checkbox"> Toon alles (spiekmodus)</label>
+          <label class="check"><input id="dbg-vision" type="checkbox"> Zicht van geselecteerde unit</label>
+        </fieldset>
+
+        <fieldset>
+          <legend>Partij</legend>
+          <p class="seed">Seed: <code id="dbg-seed"></code></p>
+          <label>Seed nieuwe partij
+            <input id="dbg-seed-input" type="number" placeholder="leeg = willekeurig"></label>
+          <div class="buttons">
+            <button id="dbg-new-game">Nieuwe partij</button>
+            <button id="dbg-replay">↺ Vorige ronde opnieuw</button>
+          </div>
+        </fieldset>
+      </details>
+    </aside>
+  </main>
+
+  <!-- Modus kiezen bij een nieuwe partij -->
+  <div id="mode-select" class="overlay" hidden>
+    <div class="card">
+      <h2>Nieuwe partij</h2>
+      <p>Tegen wie speel je?</p>
+      <div class="mode-buttons">
+        <button class="primary" data-mode="T">Speel als <b class="t">T</b> tegen de bot</button>
+        <button class="primary" data-mode="CT">Speel als <b class="ct">CT</b> tegen de bot</button>
+        <button data-mode="hotseat">2 spelers (hotseat)</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Overdrachtscherm: dekt het bord volledig af tussen de planbeurten -->
+  <div id="handover" class="overlay" hidden>
+    <div class="card">
+      <h2 id="handover-title"></h2>
+      <p id="handover-text"></p>
+      <button id="btn-handover" class="primary"></button>
+    </div>
+  </div>
+
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>

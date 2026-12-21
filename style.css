@@ -1,0 +1,169 @@
+:root {
+  --bg: #1b1d21;
+  --panel: #25282e;
+  --text: #e6e6e6;
+  --muted: #9aa0a6;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: system-ui, -apple-system, sans-serif;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+header {
+  display: flex;
+  align-items: baseline;
+  gap: 1rem;
+  padding: 0.75rem 1.25rem;
+  background: var(--panel);
+}
+
+header h1 { margin: 0; font-size: 1.25rem; }
+#status { color: var(--muted); }
+
+main {
+  flex: 1;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 1rem;
+}
+
+#board {
+  background: #000;
+  max-width: 100%;
+  height: auto;
+  image-rendering: pixelated;
+}
+
+main { gap: 1.5rem; align-items: flex-start; flex-wrap: wrap; }
+
+#panel {
+  width: 280px;
+  background: var(--panel);
+  border-radius: 8px;
+  padding: 1rem;
+}
+
+#panel h2 { margin: 0 0 0.75rem; font-size: 1.1rem; }
+#panel h2.team-T { color: #f0a050; }
+#panel h2.team-CT { color: #79a8ec; }
+
+#unit-list { list-style: none; margin: 0 0 1rem; padding: 0; }
+#unit-list li {
+  display: flex;
+  justify-content: space-between;
+  padding: 0.4rem 0.6rem;
+  border-radius: 6px;
+  cursor: pointer;
+}
+#unit-list li:hover { background: rgba(255, 255, 255, 0.06); }
+#unit-list li.selected { background: rgba(255, 255, 255, 0.14); }
+#unit-list li .steps { color: var(--muted); font-variant-numeric: tabular-nums; }
+
+.buttons { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+button {
+  font: inherit;
+  padding: 0.45rem 0.8rem;
+  border-radius: 6px;
+  border: 1px solid #444a53;
+  background: #2f333a;
+  color: var(--text);
+  cursor: pointer;
+}
+button:hover { background: #3a3f47; }
+button.primary { background: #3d8b4f; border-color: #3d8b4f; }
+button.primary:hover { background: #47a05b; }
+button:disabled { opacity: 0.4; cursor: default; }
+button.action { background: #8a3a2a; border-color: #b04a35; }
+button.action:hover { background: #a44633; }
+button.action.active { background: #2f333a; border-color: #b04a35; }
+#bomb-info { color: #f08a6a; }
+
+#message { color: var(--muted); min-height: 1.4em; }
+
+.help { color: var(--muted); font-size: 0.9rem; }
+.help ul { padding-left: 1.1rem; margin: 0.5rem 0 0; }
+
+/* Overdrachtscherm (hotseat) */
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  background: var(--bg); /* volledig dekkend: niets van het bord zichtbaar */
+}
+.overlay[hidden] { display: none; }
+.overlay .card {
+  background: var(--panel);
+  border-radius: 12px;
+  padding: 2rem 2.5rem;
+  text-align: center;
+  max-width: 420px;
+}
+.overlay h2 { margin: 0 0 0.5rem; font-size: 1.6rem; }
+.overlay h2.team-T { color: #f0a050; }
+.overlay h2.team-CT { color: #79a8ec; }
+.overlay p { color: var(--muted); margin: 0 0 1.5rem; }
+.overlay button { font-size: 1.1rem; padding: 0.6rem 1.4rem; }
+.mode-buttons { display: flex; flex-direction: column; gap: 0.6rem; }
+.mode-buttons b.t { color: #ffd29a; }
+.mode-buttons b.ct { color: #bcd6ff; }
+
+#panel h3 { margin: 1rem 0 0.4rem; font-size: 0.95rem; color: var(--muted); }
+#event-log {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 260px;
+  overflow-y: auto;
+  font-size: 0.88rem;
+}
+#event-log li { padding: 0.15rem 0; }
+#event-log li.round { color: var(--muted); margin-top: 0.4rem; font-weight: 600; }
+#event-log .T { color: #f0a050; font-weight: 600; }
+#event-log .CT { color: #79a8ec; font-weight: 600; }
+#panel h2.winner { font-size: 1.4rem; }
+
+/* Debug-panel */
+.debug { margin-top: 0.75rem; color: var(--muted); font-size: 0.9rem; }
+.debug summary { cursor: pointer; }
+.debug fieldset {
+  border: 1px solid #3a3f47;
+  border-radius: 6px;
+  margin: 0.6rem 0 0;
+  padding: 0.4rem 0.6rem 0.6rem;
+}
+.debug legend { padding: 0 0.3rem; color: var(--text); }
+.debug legend small { color: #e0b050; font-weight: normal; }
+.debug label {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.35rem;
+}
+.debug label.check { justify-content: flex-start; }
+.debug input[type="number"], .debug input[type="text"], .debug select {
+  width: 6.5rem;
+  flex-shrink: 0;
+  font: inherit;
+  padding: 0.2rem 0.35rem;
+  background: #1e2126;
+  color: var(--text);
+  border: 1px solid #444a53;
+  border-radius: 4px;
+}
+.debug input.invalid { border-color: #d04040; }
+.debug .seed { margin: 0.3rem 0 0; }
+.debug .buttons { margin-top: 0.5rem; }
+#panel h2.reveal::after { content: " 👁"; }
