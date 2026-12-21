@@ -1,4 +1,4 @@
-// Handmatige signalering. Alleen de verbindingsgegevens gaan via de uitnodiging.
+import { inviteSession, inviteUrl, isInvite } from "./invite.js";
 const $ = id => document.getElementById(id);
 const prefix = "CS11-";
 const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(16)),
@@ -17,6 +17,7 @@ function decode(input, type) {
 
 export function setupPeer({start, receive, lost}) {
   const dialog = $("pvp"), status = $("peer-info"), input = $("peer-in"), output = $("peer-out");
+  let stopInvite;
   let pc, channel, host, timer, room, local, started = false;
 
   function stopLocal() {
@@ -30,6 +31,8 @@ export function setupPeer({start, receive, lost}) {
 
   function close() {
     clearTimeout(timer);
+    stopInvite?.();
+    stopInvite = null;
     stopLocal();
     const old = pc;
     pc = channel = null;
@@ -43,7 +46,9 @@ export function setupPeer({start, receive, lost}) {
     $("peer-create").disabled = $("peer-accept").disabled = false;
     $("peer-accept").textContent = "Meedoen · CT";
     $("peer-output").hidden = true;
-    $("peer-input").hidden = false;
+    $("peer-input").hidden = $("peer-create").hidden = true;
+    $("link-share").hidden = true;
+    $("link-create").hidden = $("link-manual").hidden = false;
   }
 
   function fail(message) {
@@ -190,12 +195,47 @@ export function setupPeer({start, receive, lost}) {
     }
   }
 
-  function open(invite = "") {
-    resetForm("Maak een partij op de gekozen kaart of plak een uitnodiging om mee te doen.");
-    input.value = invite;
-    dialog.showModal();
+  function open() {
+    resetForm("Deel een link om samen op de gekozen kaart te spelen. Je tegenstander doet meteen mee als CT.");
+    if (!dialog.open) dialog.showModal();
   }
-  $("online").onclick = () => open();
+
+  function manual() {
+    $("link-create").hidden = $("link-manual").hidden = true;
+    $("peer-input").hidden = $("peer-create").hidden = false;
+    status.textContent = "Maak een partij of plak een uitnodigingscode om mee te doen.";
+  }
+
+  function viaLink(token, hosting) {
+    host = hosting;
+    $("link-create").hidden = $("link-manual").hidden = true;
+    status.textContent = hosting ? "Link maken…" : "Je doet mee als CT. Verbinden…";
+    stopInvite = inviteSession({
+      hosting, token, message:incoming, fail,
+      ready() {
+        output.value = inviteUrl(location.href,token);
+        $("peer-output").hidden = false;
+        $("link-share").hidden = !navigator.share;
+        status.textContent = "Deel de link met één speler. Laat dit scherm open en kom na het delen terug naar de game.";
+      },
+      connected(dc) {
+        channel = dc;
+        if (host) opened();
+        else timer = setTimeout(() => fail("Geen reactie van de host."), 15000);
+      },
+    });
+  }
+
+  $("online").onclick = open;
+  $("link-create").onclick = () => viaLink(newId(),true);
+  $("link-manual").onclick = manual;
+  $("link-share").onclick = async () => {
+    try {
+      await navigator.share({title:"CS Chess",url:output.value});
+    } catch (error) {
+      if (error.name !== "AbortError") status.textContent = "Delen lukt niet. Kopieer de link en stuur hem zelf.";
+    }
+  };
   $("peer-create").onclick = () => run(true);
   $("peer-accept").onclick = () => run(false);
   $("peer-cancel").onclick = () => { close(); dialog.close(); };
@@ -208,11 +248,21 @@ export function setupPeer({start, receive, lost}) {
       setTimeout(() => $("peer-copy").textContent = "Kopiëren", 1700);
     } catch { status.textContent = "Kopieer de geselecteerde tekst handmatig."; }
   };
-  if (location.hash.startsWith("#join=")) {
-    const invite = location.hash.slice(6);
+  function followLink() {
+    const match = location.hash.match(/^#(play|join)=(.*)$/);
+    if (!match || started) return;
     history.replaceState(null,"",location.pathname + location.search);
-    open(invite);
+    close();
+    open();
+    const [,kind,token] = match;
+    if (kind === "join") {
+      manual();
+      input.value = token;
+    } else if (isInvite(token)) viaLink(token,false);
+    else status.textContent = "Onvolledige uitnodiging. Vraag om de hele link.";
   }
+  window.addEventListener("hashchange", followLink);
+  followLink();
   function send(msg) {
     try {
       const text = JSON.stringify(msg);

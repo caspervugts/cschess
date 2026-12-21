@@ -1,3 +1,4 @@
+import { inviteUrl, isInvite } from "../src/invite.js";
 import { planFor, applyPlan } from "../src/pvp.js";
 import { arenas } from "../src/maps/arenas.js";
 import { canThrow, field, footsteps, relocate } from "../src/field.js";
@@ -626,6 +627,14 @@ test("rookvoorraad, werplimiet en massieve muren",()=>{
 });
 
 console.log("\nOnline PvP");
+test("uitnodiging behoudt de Pages-map en deelt alleen het sessietoken", () => {
+  const token = "1234567890abcdef".repeat(2);
+  const url = new URL(inviteUrl("https://example.org/cschess/?debug=1#old",token));
+  eq(url.href, "https://example.org/cschess/#play=" + token);
+  eq(isInvite(url.hash.slice(6)),true);
+  for (const invalid of ["", token.slice(1), token+"x", "z".repeat(32)]) eq(isInvite(invalid),false);
+});
+
 test("beide spelers berekenen dezelfde ronde na uitwisseling van plannen", () => {
   const a = createGame(testMap, cfg({seed: 143}));
   const b = structuredClone(a);

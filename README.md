@@ -8,7 +8,7 @@ In **Sandbox** sleep je beide teams naar vrije vloervakken. Kies **Plannen**, pl
 
 ## Online 1 tegen 1
 
-Kies een kaart en klik op **Online 1 tegen 1 → Partij maken · T**. Stuur de uitnodiging naar je tegenstander. Die kiest **Meedoen · CT** en stuurt de antwoordcode terug. Plak die code en klik op **Verbinden**. Laat beide vensters open.
+Kies een kaart en tik op **Online 1 tegen 1 → Uitnodigingslink maken · T**. Stuur de link via **Delen** of **Kopiëren** en keer terug naar het spel. Wie de link opent, doet automatisch mee als CT. Deel hem alleen met je tegenstander.
 
 Zie [online spelen, hosting en beperkingen](docs/11-online-pvp.md). Je kunt de game ook in twee vensters op dezelfde computer testen.
 

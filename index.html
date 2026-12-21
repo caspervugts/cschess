@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>CS Chess</title>
-  <link rel="stylesheet" href="style.css?v=12">
+  <link rel="stylesheet" href="style.css?v=13">
 </head>
 <body>
   <header>
@@ -160,10 +160,13 @@
   <dialog id="pvp" aria-labelledby="peer-title">
     <h2 id="peer-title">Online 1 tegen 1</h2>
     <p id="peer-info" role="status"></p>
-    <button id="peer-create" class="primary">Partij maken · T</button>
+    <button id="link-create" class="primary">Uitnodigingslink maken · T</button>
+    <button id="link-manual">Met codes spelen</button>
+    <button id="peer-create" hidden>Partij maken met code · T</button>
     <div id="peer-output" hidden>
       <label for="peer-out">Deel met je tegenstander</label>
       <textarea id="peer-out" readonly rows="3"></textarea>
+      <button id="link-share" class="primary" hidden>Delen</button>
       <button id="peer-copy">Kopiëren</button>
     </div>
     <div id="peer-input">
@@ -171,7 +174,7 @@
       <textarea id="peer-in" spellcheck="false" rows="3" placeholder="Plak hier de link of code"></textarea>
       <button id="peer-accept" class="primary">Meedoen</button>
     </div>
-    <p><small>Speel met iemand die je vertrouwt. WebRTC deelt netwerkadressen met je tegenstander en gebruikt Google STUN om verbinding te maken.</small></p>
+    <p><small>Deel alleen privé. Iedereen met de link kan meedoen. PeerJS Cloud brengt de spelers voor de link met elkaar in contact. WebRTC deelt netwerkadressen met je tegenstander en gebruikt Google STUN om verbinding te maken.</small></p>
     <button id="peer-cancel">Terug naar menu</button>
   </dialog>
 
@@ -188,7 +191,7 @@
   <script type="importmap">
     {
       "imports": {
-        "./src/peer.js": "./src/peer.js?v=11",
+        "./src/peer.js": "./src/peer.js?v=13",
         "./src/pvp.js": "./src/pvp.js?v=11",
         "./src/bot.js": "./src/bot.js?v=11",
         "./src/config.js": "./src/config.js?v=11",
@@ -215,6 +218,6 @@
       }
     }
   </script>
-  <script type="module" src="src/main.js?v=12"></script>
+  <script type="module" src="src/main.js?v=13"></script>
 </body>
 </html>

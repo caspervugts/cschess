@@ -439,3 +439,6 @@ summary { cursor:pointer; }
   main:not(.show-info) #lab button { padding:3px 6px; }
   main:not(.show-info) #message { font-size:11px; line-height:13px; }
 }
+#pvp #link-create, #pvp #link-manual { width:100%; min-height:44px; margin-bottom:10px; }
+#pvp #link-share { min-width:45%; margin-right:6px; }
+#pvp { max-height:92dvh; overflow:auto; }
