@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 600">
+<style>
+#blue:target ~ g {--light:#9de5fe;--mid:#429ad2;--dark:#255488}
+#blue:target ~ g .scarf, #blue:not(:target) ~ g .helmet {display:none}
+svg > g {stroke:#131e2d;stroke-width:9;stroke-linejoin:round;--light:#ffc561;--mid:#f47732;--dark:#ab3926}
+</style>
+<desc id="blue">CT</desc>
+<g fill="#283448">
+<!-- boots and webbing -->
+<path d="M123 381l196-6 28 121 51 24 6 46-126 2-38-101-35 48 10 54H60l6-46 36-32Z"/>
+<path fill="#526176" d="M111 408l86 9-30 76-69-12zm165 19 51-18 15 75-42 5z"/>
+<path d="M65 545h147v26H57zm213-6 124-3 6 33H281z"/>
+<path fill="var(--mid)" d="M119 270l137-22 60 49 6 107-151 18-73-51Z"/>
+<path d="M160 285l110-8 43 90 2 50-140 15Z"/>
+<path fill="#48576d" d="M189 350l47-7 11 67-48 5zm55-7 47-6 8 63-45 8z"/>
+<path d="M107 271l-64 12-28 103 72 26 37-108z"/>
+<path fill="#46546a" d="M33 323l55 13-16 55-53-13Z"/>
+<!-- hood -->
+<path d="M89 212Q45 57 203 44Q371 27 351 209L332 272 229 296 133 267Z"/>
+<path fill="#11192a" d="M135 141l211-15 6 76-183 31Z"/>
+<path fill="#fff2d6" stroke="none" d="M195 155l70 14-7 21-44-2zm155-8-43 19 4 20 33-7z"/>
+<g class="scarf">
+<path fill="var(--dark)" d="M113 126L18 90l24 43-38 25 109 1-99 64 59-4 54-66z"/>
+<path fill="var(--mid)" d="M78 144l5-44Q225 65 345 94l10 36-146 1Z"/>
+<path fill="var(--light)" stroke="none" d="M91 107l125-18 108 10-149 2-85 20z"/>
+<path fill="var(--mid)" d="M127 201l153 18 76-25-3 64-124 62-124-55Z"/>
+<path fill="var(--dark)" stroke="none" d="M130 221l157 39 61-28-2 22-117 56-112-51 115 18z"/>
+</g>
+<g class="helmet">
+<path fill="var(--mid)" d="M67 176Q45 20 205 20Q340 12 357 118l-165 16-58 52Z"/>
+<path fill="var(--light)" stroke="none" d="M86 119Q108 12 255 33L145 66Z"/>
+<path d="M166 135l198-28 6 28-190 24-32 78-64-6-4-79Z"/>
+<path fill="var(--dark)" d="M97 157l51-4-4 67-47-5Z"/>
+<path fill="var(--light)" d="M186 146l180-14-7 61-55 10-19-19-20 23-60 3Z"/>
+<path stroke="none" fill="#fff" d="M205 150l43-4-30 48zm106-9 24-2-17 42Z"/>
+<path d="M248 228l76-10m-64 31 53-7"/>
+</g>
+<!-- carbine -->
+<path d="M134 359l83-40 138 8 7 17 111 22-8 30-120-16-15 76-42-10 5-72-49-2-17 47-33-14 9-41-71 30Z"/>
+<path fill="#506178" d="M217 318l212 28-6 40-213-28z"/>
+<path d="M266 324l4-34 51 5-6 34zm124 12 14-25 5 31M237 339l62 8m64 6 43 6"/>
+<path fill="var(--mid)" d="M147 282Q88 264 77 346l-1 35 93 34 61-49-32-37-41 12Z"/>
+<path fill="var(--light)" stroke="none" d="M88 343q18-78 58-48l6 18-34-4z"/>
+<path d="M174 364l40-30 30 5 17 35-43 28-23-4zm161 10 36 6 13-16 17 8-7 35-46 10-23-19z"/>
+</g></svg>

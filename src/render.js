@@ -1,27 +1,74 @@
 // Canvas-rendering. Leest alleen data, verandert niets aan de game-state.
 
 const COLORS = {
-  floor: "#d9cfbd",
-  wall: "#3a3f47",
-  spawn_T: "#e8b56a",
-  spawn_CT: "#8fb3e0",
-  site_A: "#d7c39a",
-  site_B: "#d7c39a",
+  floor: "#ffe2af",
+  wall: "#34485a",
+  spawn_T: "#ffb36b",
+  spawn_CT: "#86d3f8",
+  site_A: "#ffc573",
+  site_B: "#ffc573",
   grid: "rgba(0, 0, 0, 0.12)",
-  siteLabel: "rgba(120, 60, 30, 0.35)",
+  siteLabel: "rgba(169, 57, 22, 0.75)",
 };
 
+// De kaart verandert niet tijdens een partij. Bewaar de statische laag voor de animatie.
+const boards = new WeakMap();
 export function drawBoard(ctx, map, tileSize) {
-  for (let y = 0; y < map.height; y++) {
-    for (let x = 0; x < map.width; x++) {
-      const tile = map.tiles[y][x];
-      ctx.fillStyle = tile.wall ? COLORS.wall : (COLORS[tile.zone] ?? COLORS.floor);
-      ctx.fillRect(x * tileSize, y * tileSize, tileSize, tileSize);
-    }
+  let board = boards.get(map);
+  if (!board || board.width !== map.width * tileSize) {
+    board = document.createElement("canvas");
+    board.width = map.width * tileSize;
+    board.height = map.height * tileSize;
+    paintBoard(board.getContext("2d"), map, tileSize);
+    boards.set(map, board);
   }
+  ctx.drawImage(board, 0, 0);
+}
 
-  drawGrid(ctx, map, tileSize);
-  drawSiteLabels(ctx, map, tileSize);
+function paintBoard(ctx, map, size) {
+  map.tiles.forEach((row, y) => row.forEach((tile, x) => {
+    ctx.save();
+    ctx.translate(x * size, y * size);
+    ctx.scale(size / 32, size / 32);
+    const rect = (color, ...bounds) => {
+      ctx.fillStyle = color;
+      ctx.fillRect(...bounds);
+    };
+    const north = map.tiles[y - 1]?.[x]?.wall;
+    const south = map.tiles[y + 1]?.[x]?.wall;
+    const west = row[x - 1]?.wall;
+    const east = row[x + 1]?.wall;
+    const variation = (x * 47 + y * 31 + x * y) % 7;
+    if (!tile.wall) {
+      rect(COLORS[tile.zone] ?? COLORS.floor, 0, 0, 32, 32);
+      if (variation < 3) rect("#a35c2910", 0, 0, 32, 32);
+      if (north) rect("#42233345", 0, 0, 32, 6);
+      if (west) rect("#42233329", 0, 0, 4, 32);
+    } else if (!north && !south && !west && !east) {
+      // Vrijstaand dekkingsblok op de site.
+      rect("#392634", 0, 0, 32, 32);
+      rect("#c06a39", 2, 2, 28, 24);
+      rect("#733e30", 5, 5, 22, 18);
+      ctx.strokeStyle = "#ffb15e";
+      ctx.lineWidth = 4;
+      ctx.stroke(new Path2D("M4 4L28 24M4 24L28 4"));
+    } else {
+      rect(COLORS.wall, 0, 0, 32, 32);
+      if (variation === 1) rect("#ffffff09", 0, 0, 32, 32);
+      if (!north) rect("#69808a", 0, 0, 32, 3);
+      if (!west) rect("#566b78", 0, 0, 3, 32);
+      if (!east) rect("#223045", 29, 0, 3, 32);
+      if (!south) {
+        rect("#16263a", 0, 23, 32, 9);
+        rect("#617682", 0, 21, 32, 2);
+        rect("#2a3949", 1, 24, 30, 5);
+      }
+      if (!variation) rect("#213449", 9, 12, 12, 3);
+    }
+    ctx.restore();
+  }));
+  drawGrid(ctx, map, size);
+  drawSiteLabels(ctx, map, size);
 }
 
 function drawGrid(ctx, map, tileSize) {
@@ -38,8 +85,8 @@ function drawGrid(ctx, map, tileSize) {
 }
 
 const TEAM_COLORS = {
-  T:  { fill: "#e0892b", stroke: "#7a4210", text: "#ffffff" },
-  CT: { fill: "#3f78c9", stroke: "#1b3a66", text: "#ffffff" },
+  T:  { fill: "#fa702a", stroke: "#7a4210", text: "#ffffff" },
+  CT: { fill: "#258edd", stroke: "#1b3a66", text: "#ffffff" },
 };
 
 export function drawUnits(ctx, units, tileSize) {
@@ -49,32 +96,48 @@ export function drawUnits(ctx, units, tileSize) {
   }
 }
 
-// x/y zijn tegel-coördinaten en mogen fractioneel zijn (voor animatie later).
-export function drawUnit(ctx, unit, x, y, tileSize) {
+// De voet blijft op de tegel terwijl het papieren stuk beweegt.
+export function drawUnit(ctx, unit, x, y, tileSize, hop = 0, tilt = 0, fall = 0) {
   const c = TEAM_COLORS[unit.team];
-  const cx = (x + 0.5) * tileSize;
-  const cy = (y + 0.5) * tileSize;
-  const r = tileSize * 0.38;
-
-  // schaduw voor wat "bordstuk"-gevoel
-  ctx.fillStyle = "rgba(0, 0, 0, 0.25)";
+  ctx.save();
+  ctx.translate((x + .5) * tileSize, (y + .5) * tileSize);
+  ctx.scale(tileSize / 32, tileSize / 32);
+  ctx.fillStyle = "#14223877";
   ctx.beginPath();
-  ctx.ellipse(cx + 2, cy + 3, r, r * 0.9, 0, 0, Math.PI * 2);
+  ctx.ellipse(1, 11, 14 - hop * 3, 5, 0, 0, Math.PI * 2);
   ctx.fill();
-
-  ctx.fillStyle = c.fill;
-  ctx.strokeStyle = c.stroke;
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.arc(cx, cy, r, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
-
-  ctx.fillStyle = c.text;
-  ctx.font = `bold ${Math.round(tileSize * 0.34)}px system-ui, sans-serif`;
+  ctx.translate(0, 11 - hop * 6);
+  ctx.rotate(tilt + fall * 1.45);
+  ctx.translate(0, -11);
+  const piece = (path, fill, stroke = "#152134", width = 2) => {
+    const shape = new Path2D(path);
+    ctx.lineJoin = "round";
+    ctx.lineWidth = width;
+    ctx.strokeStyle = stroke;
+    ctx.fillStyle = fill;
+    ctx.stroke(shape);
+    ctx.fill();
+  };
+  const outline = "M-10 11L-8 0Q-16 -16 0 -16Q16 -16 9 0L11 11Z";
+  piece(outline, c.fill, "#fff6dc", 5);
+  piece(outline, c.fill);
+  piece("M-10 -9L10 -9L9 -3L-9 -3Z", "#152134");
+  if (unit.team === "CT") {
+    piece("M-9 -8H9L7 -4H2L0 -6L-2 -4H-7Z", "#aff5ff", "#152134", 1);
+  } else {
+    piece("M-12 -12L-14 -6L-8 -10Z", c.fill);
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(-6,-8,4,3);
+    ctx.fillRect(2,-8,4,3);
+  }
+  ctx.fillStyle = "#fff";
+  ctx.font = "1000 13px system-ui";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillText(unit.id.replace(/^CT|^T/, ""), cx, cy + 1);
+  const number = unit.id.slice(-1);
+  ctx.strokeText(number, 0, 5);
+  ctx.fillText(number, 0, 5);
+  ctx.restore();
 }
 
 // --- Planfase-overlays ---
@@ -91,6 +154,17 @@ export function drawReachable(ctx, tiles, tileSize, team) {
   ctx.fillStyle = c.fill;
   ctx.globalAlpha = 0.28;
   for (const t of list) ctx.fillRect(t.x * tileSize, t.y * tileSize, tileSize, tileSize);
+  ctx.globalAlpha = 1;
+
+  ctx.fillStyle = c.stroke;
+  ctx.globalAlpha = .65;
+  ctx.beginPath();
+  for (const { x, y } of list) {
+    const cx = (x + .5) * tileSize, cy = (y + .5) * tileSize;
+    ctx.moveTo(cx + 2, cy);
+    ctx.arc(cx, cy, 2, 0, Math.PI * 2);
+  }
+  ctx.fill();
   ctx.globalAlpha = 1;
 
   // rand: alleen randen waar de buurtegel níet bereikbaar is
@@ -193,7 +267,7 @@ export function drawFog(ctx, map, vision, tileSize) {
       ctx.rect(x * tileSize, y * tileSize, tileSize, tileSize);
     }
   }
-  ctx.fillStyle = "rgba(70, 78, 92, 0.55)";
+  ctx.fillStyle = "rgba(53, 67, 92, 0.43)";
   ctx.fill();
   ctx.clip();
   ctx.strokeStyle = "rgba(255, 255, 255, 0.08)";
@@ -262,14 +336,38 @@ export function drawDuel(ctx, duel, posA, posB, t, tileSize) {
   const bx = (posB.x + 0.5) * tileSize, by = (posB.y + 0.5) * tileSize;
   const winnerIsA = duel.winner === duel.a;
 
-  // schotlijn: flitst in het begin, dooft daarna uit
-  const flash = t < 0.35 ? 1 : Math.max(0, 1 - (t - 0.35) / 0.65);
-  ctx.strokeStyle = `rgba(255, 60, 40, ${0.3 + 0.7 * flash})`;
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.moveTo(ax, ay);
-  ctx.lineTo(bx, by);
-  ctx.stroke();
+  const [sx, sy, dx, dy] = winnerIsA ? [ax, ay, bx, by] : [bx, by, ax, ay];
+  ctx.save();
+  ctx.translate(sx, sy);
+  ctx.rotate(Math.atan2(dy - sy, dx - sx));
+  const distance = Math.hypot(dx - sx, dy - sy);
+  const shot = Math.min(1, t / .22);
+  if (distance > 0 && t < .4) {
+    ctx.globalAlpha = Math.min(1, (.4 - t) * 6);
+    ctx.fillStyle = "#c64225";
+    ctx.fillRect(0, -3, distance * shot, 6);
+    ctx.fillStyle = "#fff5ab";
+    ctx.fillRect(0, -1.5, distance * shot, 3);
+  }
+  // Korte mondingsvlam gevolgd door een inslag en losse papiersnippers.
+  const impact = (t - .22) / .56;
+  const burst = impact < 0 ? Math.sin(shot * Math.PI) : Math.max(0, 1 - impact * 2);
+  ctx.translate(impact < 0 ? Math.min(distance, tileSize * .5) : distance, 0);
+  ctx.globalAlpha = 1;
+  for (let i = 0; i < 10; i++) {
+    ctx.rotate(Math.PI / 5);
+    ctx.fillStyle = i % 2 ? "#fff6bf" : "#ff9d27";
+    const length = tileSize * burst * (i % 2 ? .5 : .85);
+    ctx.beginPath();
+    ctx.moveTo(0, -4);
+    ctx.lineTo(length, 0);
+    ctx.lineTo(0, 4);
+    ctx.fill();
+    if (impact > 0 && impact < 1) {
+      ctx.fillRect(tileSize * (.4 + impact), 0, 8 * (1 - impact), 3);
+    }
+  }
+  ctx.restore();
 
   // label in het midden
   const pA = Math.round(duel.chanceA * 100);
@@ -277,9 +375,10 @@ export function drawDuel(ctx, duel, posA, posB, t, tileSize) {
   ctx.font = `bold ${Math.round(tileSize * 0.36)}px system-ui, sans-serif`;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  const mx = (ax + bx) / 2, my = (ay + by) / 2 - tileSize * 0.6;
+  const my = Math.max(15, Math.min(ay, by) - tileSize);
   const w = ctx.measureText(text).width + 14, h = tileSize * 0.62;
-  ctx.fillStyle = "rgba(20, 22, 26, 0.88)";
+  const mx = Math.max(w / 2, Math.min(ctx.canvas.width - w / 2, (ax + bx) / 2));
+  ctx.fillStyle = "#142338";
   ctx.fillRect(mx - w / 2, my - h / 2, w, h);
   ctx.fillStyle = "#fff";
   ctx.fillText(text, mx, my + 1);

@@ -24,8 +24,8 @@ Plan T  →  overdrachtscherm  →  Plan CT  →  overdrachtscherm  →  Resolve
 1. **Plan T** – speler T plant de paden van zijn units. Het scherm van CT is niet zichtbaar.
 2. **Overdracht** – een neutraal scherm ("Geef de muis aan CT"), zodat je niets van elkaars plan ziet.
 3. **Plan CT** – idem voor CT.
-4. **Resolve** – alle bewegingen worden tegelijk afgespeeld. **Beide spelers zien het hele bord**.
-5. **Win-check** – daarna gaat de fog of war weer dicht en begint de volgende ronde.
+4. **Resolve** – alle bewegingen worden tegelijk uitgevoerd. Op een gedeeld scherm bekijk je samen alleen de duels.
+5. **Win-check** – de mist blijft actief tot de volgende ronde of het einde van de partij.
 
 ## Planfase
 
@@ -34,11 +34,11 @@ Plan T  →  overdrachtscherm  →  Plan CT  →  overdrachtscherm  →  Resolve
 - Geen pad = de unit **blijft staan** ("angle holden").
 - Undo per stap, en een knop "Klaar" om het plan te bevestigen.
 
-## Fog of war (tijdens planning)
+## Fog of war
 
 - Je ziet alleen tegels die minstens één eigen unit kan zien (binnen bereik én niet achter een muur).
 - Vijanden buiten zicht zijn onzichtbaar; hun **laatst geziene positie** wordt als vage "ghost" getoond.
-- Tijdens de resolve-animatie is de fog uit (beide spelers kijken samen).
+- Tegen de bot zie je je eigen bewegingen en verschijnen tegenstanders pas bij zicht. Vijandelijke paden blijven geheim. Bij hotseat zie je samen alleen contacttegels en duels. Dit geldt ook voor herhalingen.
 
 ## Resolve (tick-based, simultaan)
 

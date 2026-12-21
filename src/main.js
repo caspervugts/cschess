@@ -1,6 +1,7 @@
 // CS Chess – entrypoint.
 // Plannen (hotseat) → ronde afspelen met animatie → duels → winnaar.
 
+import { stepVision, visibleStep } from "./playback.js";
 import { simpleMap } from "./maps/simple.js";
 import { parseMap } from "./map.js";
 import { defaultConfig, maxStepsFor } from "./config.js";
@@ -261,18 +262,23 @@ function playAnimation(before, result, replay) {
 
   // Tijdschema: ticks met een duel duren langer.
   let t = 0;
-  const schedule = result.frames.slice(1).map((f) => {
+  const viewer = botTeam() ? ui.mode : null;
+  const contactsOnly = !viewer && view.fog && !view.reveal;
+  const schedule = result.frames.slice(1).map((f, i) => {
+    const vision = stepVision(map, before, result.frames[i].positions, f.positions, f.events, viewer);
     const hasDuel = f.events.some((e) => e.type === "duel");
-    const entry = { start: t, duration: tickMs + (hasDuel ? duelMs : 0), hasDuel };
+    const moveMs = contactsOnly ? 0 : tickMs;
+    const entry = { vision, start: t, duration: moveMs + (hasDuel ? duelMs : 0), hasDuel };
     t += entry.duration;
     return entry;
   });
 
   anim = {
-    before, frames: result.frames, result, schedule, tickMs, duelMs, replay,
+    viewer, before, frames: result.frames, result, schedule, contactsOnly, tickMs, duelMs, replay,
     round: before.round, start: performance.now(), tick: 0,
   };
   update();
+  drawResolveFrame(0, 0, 0);
   requestAnimationFrame(animate);
 }
 
@@ -300,9 +306,6 @@ function logRound(result) {
     }
   }
   ui.log.push({ round: state.round, lines });
-  console.groupCollapsed(`Ronde ${state.round} – events`);
-  for (const f of result.frames.slice(1)) console.log(`tick ${f.tick}`, f.events);
-  console.groupEnd();
 }
 
 function animate(now) {
@@ -314,6 +317,9 @@ function animate(now) {
     if (anim.replay) {
       anim = null;
       return update();
+    }
+    if (anim.contactsOnly && !anim.schedule.some(s => s.hasDuel)) {
+      setMessage("Geen contact deze ronde.");
     }
     state = anim.result.state;
     state.phase = state.winner ? "gameover" : "resolved";
@@ -327,8 +333,9 @@ function animate(now) {
   }
   const s = anim.schedule[k];
   const local = elapsed - s.start;
-  const moveT = Math.min(1, local / (anim.tickMs * MOVE_PART));
-  const duelT = s.hasDuel ? Math.min(1, Math.max(0, (local - anim.tickMs * MOVE_PART) / anim.duelMs)) : 0;
+  const moveDuration = anim.contactsOnly ? 0 : anim.tickMs * MOVE_PART;
+  const moveT = moveDuration ? Math.min(1, local / moveDuration) : 1;
+  const duelT = s.hasDuel ? Math.min(1, Math.max(0, (local - moveDuration) / anim.duelMs)) : 0;
   drawResolveFrame(k, easeInOut(moveT), duelT);
   requestAnimationFrame(animate);
 }
@@ -347,6 +354,10 @@ function drawResolveFrame(tick, t, duelT) {
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   drawBoard(ctx, map, TILE_SIZE);
 
+  const fog = view.fog && !view.reveal;
+  const vision = anim.schedule[tick].vision;
+  if (fog) drawFog(ctx, map, t === 1 ? vision.end : vision.start, TILE_SIZE);
+
   // al eerder gesneuveld
   for (const u of anim.before.units) {
     const p = from[u.id];
@@ -355,25 +366,31 @@ function drawResolveFrame(tick, t, duelT) {
   }
 
   const live = aliveUnits(anim.before)
-    .filter((u) => from[u.id].alive)
+    .filter((u) => from[u.id].alive && (!fog || u.team === anim.viewer ||
+      visibleStep(vision, from[u.id], to[u.id], t) !== null))
     .map((u) => {
       const a = from[u.id], b = to[u.id];
       const x = a.x + (b.x - a.x) * t;
       const y = a.y + (b.y - a.y) * t;
-      return { unit: u, x, y, dies: !b.alive, rest: { ...u, x, y, path: u.path.slice(b.step) } };
+      const hop = a.x === b.x && a.y === b.y ? 0 : Math.sin(Math.PI * t);
+      const tilt = hop * .18 * (b.x - a.x || (tick % 2 ? 1 : -1));
+      return { unit: u, x, y, hop, tilt, dies: !b.alive, rest: { ...u, x, y, path: u.path.slice(b.step) } };
     });
 
   if (anim.before.bomb) drawBomb(ctx, anim.before.bomb, anim.before.round, TILE_SIZE);
-  for (const l of live) drawPath(ctx, l.rest, TILE_SIZE, false);
+  const showPlan = u => u.team === anim.viewer || view.reveal;
+  for (const l of live) if (showPlan(l.unit)) drawPath(ctx, l.rest, TILE_SIZE, false);
   for (const l of live) {
+    let fall = 0;
     if (l.dies && duelT > 0.35) {
       // sneuvelt deze tick: uitfaden, daarna kruisje
       const fade = Math.max(0, 1 - (duelT - 0.35) / 0.4);
       if (fade === 0) { drawCorpse(ctx, l.unit, l.x, l.y, TILE_SIZE); continue; }
+      fall = 1 - fade;
       ctx.globalAlpha = fade;
     }
-    drawUnit(ctx, l.unit, l.x, l.y, TILE_SIZE);
-    if (l.unit.action) drawActionIcon(ctx, l.unit.action, l.x, l.y, TILE_SIZE);
+    drawUnit(ctx, l.unit, l.x, l.y, TILE_SIZE, l.hop, l.tilt, fall);
+    if (l.unit.action && showPlan(l.unit)) drawActionIcon(ctx, l.unit.action, l.x, l.y, TILE_SIZE);
     ctx.globalAlpha = 1;
   }
 
@@ -389,8 +406,11 @@ function draw() {
   const team = currentTeam();
   const sel = selectedUnit();
   const reach = sel && team ? reachableTiles(map, sel, maxSteps()) : new Map();
-  const fog = team && view.fog && !view.reveal;
-  const vision = fog ? teamVision(map, state.units, team, state.config.range) : null;
+  const viewer = team ?? (botTeam() ? ui.mode : null);
+  const fog = view.fog && !view.reveal && state.phase !== "gameover";
+  const vision = !fog ? null : viewer
+    ? teamVision(map, state.units, viewer, state.config.range)
+    : new Set();
   const visible = (x, y) => !vision || vision.has(`${x},${y}`);
 
   ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -402,8 +422,8 @@ function draw() {
   for (const u of state.units) if (!u.alive) drawCorpse(ctx, u, u.x, u.y, TILE_SIZE);
 
   // ghosts: laatst geziene posities van vijanden die je nu niet ziet
-  if (team) {
-    for (const [id, g] of Object.entries(state.lastSeen[team])) {
+  if (viewer && fog) {
+    for (const [id, g] of Object.entries(state.lastSeen[viewer])) {
       const enemy = state.units.find((u) => u.id === id);
       if (enemy?.alive && !visible(enemy.x, enemy.y)) {
         drawGhost(ctx, enemy.team, id, g, state.round, TILE_SIZE);
@@ -425,15 +445,15 @@ function draw() {
 
   // paden: tijdens planning alleen die van het eigen team (behalve in spiekmodus)
   for (const u of aliveUnits(state)) {
-    if (team && u.team !== team && !view.reveal) continue;
+    if (u.team !== team && !view.reveal) continue;
     drawPath(ctx, u, TILE_SIZE, u === sel);
   }
 
   // units: eigen team altijd, vijanden alleen als je ze ziet
   for (const u of aliveUnits(state)) {
-    if (team && u.team !== team && !visible(u.x, u.y)) continue;
+    if (u.team !== viewer && !visible(u.x, u.y)) continue;
     drawUnit(ctx, u, u.x, u.y, TILE_SIZE);
-    if (u.action && (!team || u.team === team || view.reveal)) drawActionIcon(ctx, u.action, u.x, u.y, TILE_SIZE);
+    if (u.action && (u.team === team || view.reveal)) drawActionIcon(ctx, u.action, u.x, u.y, TILE_SIZE);
   }
   if (state.bomb?.exploded) drawExplosion(ctx, state.bomb, TILE_SIZE);
   if (sel) drawSelection(ctx, sel, TILE_SIZE);
@@ -544,7 +564,7 @@ const HANDOVER_TEXT = {
   resolve: {
     team: null,
     title: "Beide plannen staan",
-    text: "Kijk samen hoe het bord tot leven komt.",
+    text: "Bekijk samen de duels. De routes blijven geheim.",
     button: "Afspelen ▶",
   },
 };
@@ -555,6 +575,9 @@ function renderOverlay() {
   el.handover.hidden = !show;
   if (!show) return;
   let t = HANDOVER_TEXT[state.handoverTo];
+  if (state.handoverTo === "resolve" && (!view.fog || view.reveal)) {
+    t = { ...t, text: "Let op, door de debug-instellingen zijn alle bewegingen zichtbaar." };
+  }
   if (state.handoverTo === "plan_CT" && !aliveUnits(state, "T").length) {
     t = { ...t, text: "Alle T zijn uitgeschakeld, maar de bom ligt nog. CT: defuse hem op tijd!" };
   }

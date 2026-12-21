@@ -167,3 +167,104 @@ button.action.active { background: #2f333a; border-color: #b04a35; }
 .debug .seed { margin: 0.3rem 0 0; }
 .debug .buttons { margin-top: 0.5rem; }
 #panel h2.reveal::after { content: " 👁"; }
+
+/* Speldoos */
+body:has(.overlay:not([hidden])) { overflow: hidden; }
+#mode-select { background: #f3bb76 url(arena.svg) center/cover; isolation: isolate; overflow:auto; }
+.fighter {
+  position:absolute;
+  bottom:7%;
+  width:min(36vw,57vh);
+  filter:drop-shadow(0 5px #fff3cc) drop-shadow(0 -4px #fff3cc) drop-shadow(0 14px 0 #15233855);
+  z-index:-1;
+}
+.attacker { right:63%; transform:rotate(-5deg); }
+.defender { left:63%; transform:scaleX(-1) rotate(-5deg); }
+.menu { text-align:center; margin:auto; padding:24px 0 7vh; }
+.menu h2, header h1 {
+  font:1000 italic 1.5rem/1 'Arial Black',system-ui,sans-serif;
+  letter-spacing:-.065em;
+  text-transform:uppercase;
+  color:#fff5da;
+}
+.menu h2 {
+  font-size:min(11vw,17vh);
+  -webkit-text-stroke:.075em #162538;
+  paint-order:stroke fill;
+  text-shadow:0 .075em #162538;
+  transform:rotate(-3deg);
+}
+.menu h2 span { color:#ff943c; }
+.menu p {
+  display:inline-block;
+  margin:2vh 0 6vh;
+  background:#162538;
+  color:#fff5da;
+  font:900 clamp(11px,1vw,16px) system-ui;
+  letter-spacing:.15em;
+  text-transform:uppercase;
+  padding:7px 20px;
+  transform:rotate(-3deg);
+}
+.mode-buttons { width:clamp(280px,26vw,370px); margin:auto; gap:16px; }
+.mode-buttons button {
+  position:relative;
+  text-align:left;
+  background:#fff3d4;
+  color:#142338;
+  border:3px solid;
+  box-shadow:0 6px #142338,inset 0 4px #ffffff61;
+  border-radius:12px;
+  padding:clamp(8px,1.5vh,16px) 20px;
+  transition:transform .15s;
+}
+button[data-mode=T] { background:#ff9145; }
+button[data-mode=CT] { background:#78ceff; }
+.mode-buttons strong { display:block; font:1000 1.3rem system-ui; text-transform:uppercase; }
+.mode-buttons small { font-weight:650; font-size:.86rem; }
+.mode-buttons button::after { content:'➜'; position:absolute; right:6%; top:50%; transform:translateY(-50%); font-size:1.55rem; }
+.mode-buttons button:hover { transform:translateY(-3px) rotate(-1deg); filter:brightness(1.09); }
+.mode-buttons button:active { transform:translateY(4px); }
+@media (max-aspect-ratio: 1/1) {
+  .menu { padding-bottom:min(42vw,35vh); }
+  .menu h2 { font-size:min(16vw,12vh); }
+  .fighter { bottom:0; width:min(45vw,32vh); }
+  .attacker { right:56%; }
+  .defender { left:56%; }
+}
+
+/* Speeltafel */
+:root { --bg:#142334; --panel:#203449; --text:#fff4db; --muted:#bdcdda; }
+body { background:radial-gradient(ellipse at 42% 45%,#32556a, var(--bg) 78%); }
+header { align-items:center; justify-content:center; flex-wrap:wrap; gap:.4rem 2rem; background:#101e2d; }
+#status { font-size:.92rem; font-weight:650; }
+#board {
+  width:min(768px, calc(100dvh - 100px), calc(100vw - 360px));
+  image-rendering:auto;
+  border-radius:9px;
+  box-shadow:0 0 0 5px #101c2c, 0 9px 0 5px #091726, 0 20px 34px #07122280;
+  cursor:crosshair;
+}
+main { padding-top:22px; }
+#panel { border:2px solid #405669; border-radius:14px; box-shadow:0 6px #101d2c; width:290px; }
+#panel h2 { font-weight:900; }
+#unit-list li { align-items:center; background:#152538; padding:.55rem; margin:.4rem 0; border:2px solid transparent; }
+#unit-list li::before { content:""; width:32px; height:36px; background:url(operator.svg) center/contain no-repeat; margin-right:10px; }
+.team-CT + #unit-list li::before { background-image:url(operator.svg#blue); transform:scaleX(-1); }
+#unit-list li.selected { border-color:#ffab56; background:#364559; }
+.team-CT + #unit-list li.selected { border-color:#78ceff; }
+#unit-list li:hover { background:#32495c; }
+#unit-list li span:first-child { font-weight:900; margin-right:auto; }
+#unit-list li .steps { font-size:.9rem; }
+.buttons button { flex:auto; font-size:.88rem; font-weight:700; background-color:#354d64; }
+button.primary { flex-basis:100%; font-size:1.04rem; font-weight:900; color:#152538; background:#ffad52; border-color:#ffc77f; box-shadow:0 4px #b66438; }
+.team-CT ~ .buttons button.primary { background:#78ceff; border-color:#9adbff; box-shadow:0 4px #3473a5; }
+button.primary:hover { background:#ffc174; filter:brightness(1.09); }
+summary { cursor:pointer; }
+#event-log:empty::after { content:"Na de eerste ronde zie je hier wat er gebeurde."; color:var(--muted); }
+#message:empty { display:none; }
+.help { border-top:1px solid #415366; margin-top:1rem; padding-top:.8rem; }
+@media (max-width:780px) {
+  #board { width:min(94vw, 640px); }
+  #panel { width:min(94vw, 640px); }
+}

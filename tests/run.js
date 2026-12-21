@@ -1,5 +1,6 @@
 // Simpele tests zonder framework. Draaien met: npm test  (of: node tests/run.js)
 
+import { stepVision, visibleStep } from "../src/playback.js";
 import { parseMap } from "../src/map.js";
 import { defaultConfig, maxStepsFor } from "../src/config.js";
 import { createGame } from "../src/state.js";
@@ -92,6 +93,40 @@ test("fog: vijand achter muur niet zichtbaar", () => {
   const s = setup({ T1: [4, 3], CT1: [6, 3] });
   eq(teamVision(testMap, s.units, "T", 6).has("6,3"), false);
 });
+test("afspelen: verborgen route blijft geheim tot contact, ook bij verlies", () => {
+  for (const team of ["T", "CT"]) {
+    const s = setup({ T1: [1, 1], CT1: [9, 1] }, { range: 6 });
+    const enemy = team === "T" ? "CT1" : "T1";
+    U(s, enemy).path = team === "T" ? P([8, 1], [7, 1]) : P([2, 1], [3, 1]);
+    const { frames } = resolveRound(s, testMap, () => team === "T" ? .99 : 0);
+    for (const i of [1, 2]) {
+      const a = frames[i - 1].positions, b = frames[i].positions;
+      const vision = stepVision(testMap, s, a, b, frames[i].events, team);
+      eq(visibleStep(vision, a[enemy], b[enemy], .8), null);
+      eq(visibleStep(vision, a[enemy], b[enemy], 1), i === 2 ? 1 : null);
+    }
+  }
+});
+
+test("afspelen: een muur houdt een vijand in de mist", () => {
+  const s = setup({ T1: [4, 3], CT1: [6, 3] });
+  const { frames } = resolveRound(s, testMap, () => .5);
+  const [a, b] = frames.map(f => f.positions);
+  const vision = stepVision(testMap, s, a, b, [], "T");
+  eq(visibleStep(vision, a.CT1, b.CT1, 1), null);
+});
+
+test("hotseat: alleen de twee contacttegels worden zichtbaar", () => {
+  const s = setup({ T1: [1, 1], CT1: [8, 1], CT2: [10, 5] });
+  U(s, "CT1").path = P([7, 1]);
+  const { frames: [a, b] } = resolveRound(s, testMap, () => .5);
+  const vision = stepVision(testMap, s, a.positions, b.positions, b.events, null);
+  eq([...vision.start], []);
+  eq([...vision.end], ["1,1", "7,1"]);
+  eq(visibleStep(vision, a.positions.CT1, b.positions.CT1, .9), null);
+  eq(visibleStep(vision, a.positions.CT2, b.positions.CT2, 1), null);
+});
+
 test("ghost: gesneuvelde unit verraadt waar de schutter stond", () => {
   // T1 ziet CT1 en verliest het duel; T2 (achter de muur) ziet CT1 niet.
   const s = setup({ T1: [3, 1], T2: [2, 3], CT1: [8, 1] });

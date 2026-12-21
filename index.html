@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>CS Chess – demo</title>
+  <title>CS Chess</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -94,15 +94,17 @@
 
   <!-- Modus kiezen bij een nieuwe partij -->
   <div id="mode-select" class="overlay" hidden>
-    <div class="card">
-      <h2>Nieuwe partij</h2>
-      <p>Tegen wie speel je?</p>
+    <img class="fighter attacker" src="operator.svg" alt="">
+    <img class="fighter defender" src="operator.svg#blue" alt="">
+    <section class="menu">
+      <h2><span>CS</span> CHESS</h2>
+      <p>3 tegen 3 &nbsp; ◆ &nbsp; Plan je zetten</p>
       <div class="mode-buttons">
-        <button class="primary" data-mode="T">Speel als <b class="t">T</b> tegen de bot</button>
-        <button class="primary" data-mode="CT">Speel als <b class="ct">CT</b> tegen de bot</button>
-        <button data-mode="hotseat">2 spelers (hotseat)</button>
+        <button data-mode="T"><strong>Speel als T</strong><small>Aanvallen tegen de bot</small></button>
+        <button data-mode="CT"><strong>Speel als CT</strong><small>Verdedigen tegen de bot</small></button>
+        <button data-mode="hotseat"><strong>Twee spelers</strong><small>Om de beurt op één scherm</small></button>
       </div>
-    </div>
+    </section>
   </div>
 
   <!-- Overdrachtscherm: dekt het bord volledig af tussen de planbeurten -->

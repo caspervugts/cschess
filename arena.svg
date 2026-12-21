@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 960" preserveAspectRatio="xMidYMid slice">
+<defs>
+ <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#57b6c1"/><stop offset=".54" stop-color="#ffe2a2"/><stop offset="1" stop-color="#ed9054"/></linearGradient>
+ <g id="town">
+  <path fill="#cd7950" d="M0 370h256v-76h60v-42h88v200h70v-64h98v138h142v292H0Z"/>
+  <path fill="#ffcb80" d="M316 252h48v200h-48zm-60 42h40v146h-40zm218 94h62v130h-62z"/>
+  <path fill="#905044" d="M330 282h17v43h-17zm0 69h17v43h-17zm57-134h4v35h-4zm-14 3h31v4h-31z"/>
+  <path fill="#f3a75c" d="M0 232h168v267h210v-63h80v266h120v180H0Z"/>
+  <path fill="#944435" d="M0 244h165v20H0zm375 191h86v13h-86zM0 420h212v205H0z"/>
+  <path stroke="#673b36" fill="none" stroke-width="4" d="M0 183Q219 493 424 440M0 215Q213 480 424 440"/>
+  <path fill="#713937" d="M0 537h322v77h216v206H0Z"/>
+  <path fill="#342837" d="M89 598Q205 397 169 170Q233 396 146 606Z"/>
+  <path fill="#18404a" d="M169 183Q79 137 7 284L86 223l-4 23 73-47Q87 277 151 363l9-82 14 15 3-99 66 64-2-26 80 66Q292 176 184 177l88-28-14-10 91-8Q246 73 175 168Q154 59 16 70l77 47-26 6Z"/>
+ </g>
+ <filter id="paper"><feTurbulence baseFrequency=".48" numOctaves="3" stitchTiles="stitch"/></filter>
+</defs>
+<path fill="url(#sky)" d="M0 0h1600v960H0z"/>
+<circle cx="800" cy="521" r="310" fill="#fff3c2"/>
+<path fill="#fff4cc" d="M0 110h260l52 44h135l51 24H0zm1600 76h-300l-44 42h-112l-82 26h538zM390 321h112l56 24H333z"/>
+<path fill="#e69a69" d="M0 540l413-173 213 172 112-66 141 56 280-179 441 140v470H0Z"/>
+<use href="#town"/><use href="#town" transform="translate(1600 57) scale(-1 1)"/>
+<path fill="#efa457" d="M0 724h1600v236H0z"/>
+<path fill="#b3593f" d="M0 730l649 33-445 34 600 21-711 95h987l-170-47 690-97v191H0Z"/>
+<path fill="#192635" d="M0 789l463 93-61 25 480 53H0zm1600 0-463 93 61 25-480 53h882Z"/>
+<path fill="#35414a" d="M1160 117l21 8 25-15-24 23zm56-30 14 5 17-11-16 17zM439 212l14 3 19-16-18 23z"/>
+<rect width="100%" height="100%" filter="url(#paper)" opacity=".15" style="mix-blend-mode:multiply"/>
+</svg>

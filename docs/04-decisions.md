@@ -111,3 +111,8 @@ Format: **#nr – titel** · datum · keuze · overwogen alternatieven · waarom
 - **Variatie:** willekeur in de gekozen site, posten en routes (per unit een vaste "voorkeursroute" via ruis in de padzoeker). De bot-RNG is afgeleid van de seed, dus een partij met dezelfde seed en dezelfde zetten speelt hetzelfde.
 - Bot tegen bot (200 partijen): T 53% / CT 47%, gemiddeld 7,6 rondes, bom geplant in 50% van de partijen.
 **Bewust simpel:** geen flanken, geen leren, geen lezen van jouw gedrag.
+
+### #19 – Mist tijdens afspelen en herhalingen (vervangt #4)
+**2026-12-21** · Tegen de bot geldt het zicht van je eigen team per stap. Bij hotseat kijken beide spelers samen alleen naar de contactmomenten. Ook tussen rondes blijven ongeziene eindposities geheim. Zo kun je niet vooraf tellen hoeveel tegenstanders een route volgen.
+
+Hotseat dient alleen als lokale testmodus. De prioriteit ligt bij het perspectief van één speler per scherm.
