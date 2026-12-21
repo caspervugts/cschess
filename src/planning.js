@@ -10,7 +10,7 @@ export function pathEnd(unit) {
 }
 
 export function stepsLeft(unit, maxSteps) {
-  return maxSteps - unit.path.length;
+  return maxSteps - unit.path.reduce((sum,p) => sum + (p.quiet ? 2 : 1), 0);
 }
 
 /**
@@ -19,7 +19,7 @@ export function stepsLeft(unit, maxSteps) {
  */
 export function reachableTiles(map, unit, maxSteps) {
   const start = pathEnd(unit);
-  const budget = stepsLeft(unit, maxSteps);
+  const budget = Math.floor(stepsLeft(unit, maxSteps) / (unit.quiet ? 2 : 1));
   const startKey = key(start.x, start.y);
   const seen = new Map([[startKey, { x: start.x, y: start.y, prev: null, dist: 0 }]]);
   const queue = [startKey];
@@ -65,7 +65,7 @@ export function clickTile(map, unit, x, y, maxSteps) {
 
   const route = [];
   while (node) {
-    route.unshift({ x: node.x, y: node.y });
+    route.unshift({ x: node.x, y: node.y, ...(unit.quiet ? { quiet: true } : {}) });
     node = reach.get(node.prev);
   }
   unit.path = [...unit.path, ...route];

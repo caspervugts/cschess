@@ -1,19 +1,19 @@
 # 02 – Spelregels demo v0
 
-Doel van de demo: **testen of de kernloop leuk is** — geheim plannen, voorspellen wat de ander doet, en samen zien hoe het bord tot leven komt. Alle getallen hieronder zijn startwaarden en via het debug-panel aan te passen.
+Doel van de demo: **testen of de kernloop leuk is** — geheim plannen, voorspellen wat de ander doet, en samen zien hoe het bord tot leven komt. De waarden zijn bedoeld voor playtests. Een deel is via het debugpaneel aan te passen.
 
 ## Opzet
 
 | Onderdeel | Waarde v0 |
 |---|---|
-| Spelers | 2, hotseat op één scherm |
+| Spelers | Solo tegen de bot, hotseat of sandbox |
 | Teams | T en CT, elk 3 units |
 | Bord | ~24×24 tegels, tegeltypes: **vloer** en **muur** |
-| Map | Eigen simpele map: T-spawn, CT-spawn, A-route, B-route, mid |
+| Map | Simple, Kade 7 of Kasbah |
 | Start | Vaste spawn-tegels per team |
-| Beweging | Max **8** tegels in ronde 1, **6** in ronde 2, daarna **4** per unit per ronde |
-| Zicht/schietbereik | **6 tegels**, muren blokkeren zicht |
-| Rondelimiet | 15 rondes, daarna gelijkspel |
+| Beweging | Max **8** punten in ronde 1, **6** in ronde 2, daarna **4** per unit per ronde |
+| Zicht/schietbereik | 90° vooruit, SMG 4, Rifle 6, Sniper 10 tegels. Muren blokkeren zicht |
+| Rondelimiet | 15 rondes, daarna CT-winst zonder geplante bom of gelijkspel als de bomregel uitstaat |
 
 ## Ronde-flow
 
@@ -29,14 +29,28 @@ Plan T  →  overdrachtscherm  →  Plan CT  →  overdrachtscherm  →  Resolve
 
 ## Planfase
 
-- Klik een unit, klik daarna tegels om een pad te leggen (max 8/6/4 stappen afhankelijk van de ronde, alleen over vloer).
+Witte stippen geven mogelijke stappen aan. Beweeg de muis over een stip om de route te bekijken. Witte nummers zijn een voorbeeld, donkere nummers zijn al gepland. Andere routes zijn gestippeld. Met **Zicht en steun tonen** kun je de groene en gele markeringen uitzetten. De mist blijft actief.
+
+- Klik een unit, klik daarna tegels om een pad te leggen (max 8/6/4 punten afhankelijk van de ronde, alleen over vloer).
 - Stappen zijn orthogonaal (boven/onder/links/rechts). _Diagonaal is een open vraag, zie [05](05-roadmap-ideas.md)._
 - Geen pad = de unit **blijft staan** ("angle holden").
 - Undo per stap, en een knop "Klaar" om het plan te bevestigen.
 
+## Rennen, sluipen en luisteren
+
+Kies vóór ieder deel van het pad **Ren** of **Sluip**. Eerdere stappen houden hun tempo. Een renstap kost één punt en één tick. Een sluipstap kost twee punten en twee ticks. De unit verplaatst zich op de tweede tick. Beide ticks tellen als beweging bij een duel. Een turquoise streep onder het stapnummer markeert een sluipstap.
+
+Een rennende vijand buiten beeld is hoorbaar binnen vijf tegels, of drie als een muur de zichtlijn onderbreekt. Een gouden geluidsgolf geeft het midden van een gebied van 4×4 tegels aan. Per gebied en tick krijg je één signaal, ook bij meerdere lopers. Sluipen is stil. De bot krijgt dezelfde grove gebieden. De gedeelde hotseatweergave toont alleen contacten.
+
+## Rookgranaten
+
+T heeft één rookgranaat en CT twee per partij. **Rook** toont mogelijke doelen in paars. Kies een vloervak binnen vijf tegels zonder muur op de werplijn. De worp vervangt het pad voor deze ronde. Klik nogmaals op **Rook** om te annuleren.
+
+Rook verschijnt vóór de eerste beweging. De wolk bestrijkt maximaal 3×3 vakken en blijft liggen gedurende de werpronde en de volgende ronde. Je kunt door rook lopen. Rook blokkeert zicht, ook vanuit of naar een rookvak. Op dezelfde tegel en bij het wisselen van vakken blijft een duel mogelijk. Beide teams zien de rook, de werper blijft geheim. Geplande eigen rook telt mee in het zichtvoorbeeld.
+
 ## Fog of war
 
-- Je ziet alleen tegels die minstens één eigen unit kan zien (binnen bereik én niet achter een muur).
+- Je team deelt het zicht van alle levende units binnen hun zichtkegel en wapenbereik. Muren blokkeren zicht.
 - Vijanden buiten zicht zijn onzichtbaar; hun **laatst geziene positie** wordt als vage "ghost" getoond.
 - Tegen de bot zie je je eigen bewegingen en verschijnen tegenstanders pas bij zicht. Vijandelijke paden blijven geheim. Bij hotseat zie je samen alleen contacttegels en duels. Dit geldt ook voor herhalingen.
 
@@ -45,20 +59,42 @@ Plan T  →  overdrachtscherm  →  Plan CT  →  overdrachtscherm  →  Resolve
 Een ronde bestaat uit evenveel ticks als het max aantal stappen van die ronde (8, 6, daarna 4). Per tick:
 
 1. **Beweging** – alle levende units zetten tegelijk één stap van hun pad (units zonder resterende stappen staan stil).
-2. **Contact-check** – bepaal alle paren vijandelijke units die elkaar zien (line of sight en afstand ≤ bereik).
+2. **Contact-check** – bepaal alle paren vijandelijke units die waarvan minstens één de ander ziet.
    Units die op hetzelfde vakje eindigen of door elkaar heen lopen (vakjes wisselen) zijn altijd in contact.
 3. **Duels** – elk paar vecht een duel uit (zie hieronder). Units in een duel **stoppen** met hun pad.
 4. **Doden verwijderen** – verliezers vallen af en doen niet meer mee in volgende duels/ticks.
 
 Volgorde bij een unit die meerdere vijanden ziet: duels worden afgehandeld op volgorde van afstand (dichtstbij eerst). Een dode unit vecht niet meer.
 
+## Kijkrichting en wapens
+
+Een unit kijkt tijdens het lopen in de richting van de stap. Met **Auto** houdt hij de laatste richting vast. De pijlen stellen een richting bij aankomst in. Zonder pad draait hij bij de eerste stap. Een eerder duel stopt de route en annuleert de geplande draai. De groene vakjes tonen het verwachte zicht vanaf de bestemming zonder vijanden te onthullen.
+
+De zichtkegel is 90° inclusief diagonalen. Eén waarnemer is genoeg voor een duel. Wie beschoten wordt kan reageren, ook vanuit een blinde hoek. Het schot onthult beide contacttegels.
+
+| Unit | Wapen | Bereik | Aanpassing in procentpunten |
+|---|---|---:|---|
+| 1 | Rifle | 6 | Geen |
+| 2 | SMG | 4 | +15 tijdens bewegen |
+| 3 | Sniper | 10 | +10 bij stilstaan, −15 tijdens bewegen |
+
+Buiten het eigen bereik geldt bij terugschieten −20 in plaats van de normale wapenbonus. Het debugbereik schaalt alle drie de wapens naar verhouding.
+
 ## Duel
 
 - Basiswinkans: **50%**.
 - **Stilstand-bonus**: +15% voor de unit die deze tick niet bewoog ("angle holden"). Bewegen beide of staan beide stil, dan heft het elkaar op.
-- _Optioneel later_: afstandsmodifier (dichterbij = gunstiger voor bepaalde wapens).
+- Een schutter op de flank krijgt +10 procentpunt en in de rug +20. Exact diagonale aanvallen tellen als flank. Op dezelfde tegel geldt geen richtingsbonus. De voordelen van beide deelnemers worden tegen elkaar weggestreept.
 - Kans wordt geclampt tussen 10% en 90%. RNG is **seedable**, zodat partijen reproduceerbaar zijn.
 - Verliezer is uitgeschakeld.
+
+### Hoekdekking en steun
+
+- **Hoekdekking (+10 procentpunt)** Je staat naast een muur of kist. Het vak vóór je en het vak schuin vóór je aan die kant zijn open. Je krijgt de bonus tegen een tegenstander recht in de voorste sector op meer dan één tegel afstand. De diagonale grens telt als flank. Het paneel toont de dekking voor je geplande eindpositie.
+- **Steun (+15 procentpunt)** Beide schutters moeten het doel zelf zien en binnen wapenbereik hebben. De dichtstbijzijnde beschikbare teamgenoot helpt. Een helper moet leven, mag die stap nog niet gevochten of geholpen hebben en mag niet planten of defusen. Een unit op de tegel van het doel vecht zelf. Per kant telt maximaal één helper.
+- De helper stopt zijn route. Hij krijgt die stap geen extra duel tegen hetzelfde doel. Bij volgend contact in een latere stap is een nieuw duel mogelijk.
+- **Geel** markeert waar je geplande zicht en dat van een teamgenoot overlappen. Dit is een voorspelling op basis van eindposities. Tijdens de ronde tellen de posities en kijkrichtingen op de daadwerkelijke stap.
+- **Verloop** toont per kant de kans en alle bijdragen in procentpunten. De naam en locatie van een helper blijven geheim. Bij twee stilstaande rifles die elkaar frontaal zien, geven dekking en steun samen 75% tegen 25%.
 
 ## Bom
 

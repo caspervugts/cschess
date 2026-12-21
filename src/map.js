@@ -42,7 +42,7 @@ export function parseMap(def) {
     }
   }
 
-  return { name: def.name, width, height, tiles, spawns, unitSpawns };
+  return { name: def.name, theme: def.theme, width, height, tiles, spawns, unitSpawns };
 }
 
 export function inBounds(map, x, y) {

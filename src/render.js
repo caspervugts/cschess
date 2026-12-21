@@ -1,5 +1,23 @@
 // Canvas-rendering. Leest alleen data, verandert niets aan de game-state.
 
+import { directions } from "./facing.js";
+
+export function drawFacing(ctx, pos, facing, size, selected = false) {
+  const dir = directions[facing];
+  ctx.save();
+  ctx.translate((pos.x + .5) * size, (pos.y + .5) * size);
+  ctx.rotate(Math.atan2(dir.y, dir.x));
+  ctx.scale(size / 32, size / 32);
+  ctx.lineWidth = 2;
+  ctx.lineJoin = "round";
+  ctx.strokeStyle = "#132238";
+  ctx.fillStyle = selected ? "#ffed53" : "#fff8db";
+  const tip = new Path2D("M12 -6 L21 0 L12 6 Z");
+  ctx.stroke(tip);
+  ctx.fill(tip);
+  ctx.restore();
+}
+
 const COLORS = {
   floor: "#ffe2af",
   wall: "#34485a",
@@ -26,6 +44,9 @@ export function drawBoard(ctx, map, tileSize) {
 }
 
 function paintBoard(ctx, map, size) {
+  const harbor = map.theme === "harbor", garden = map.theme === "garden";
+  const floor = harbor ? "#c8d8d9" : garden ? "#f5d6ad" : COLORS.floor;
+  const wall = harbor ? "#285464" : garden ? "#395448" : COLORS.wall;
   map.tiles.forEach((row, y) => row.forEach((tile, x) => {
     ctx.save();
     ctx.translate(x * size, y * size);
@@ -40,9 +61,16 @@ function paintBoard(ctx, map, size) {
     const east = row[x + 1]?.wall;
     const variation = (x * 47 + y * 31 + x * y) % 7;
     if (!tile.wall) {
-      rect(COLORS[tile.zone] ?? COLORS.floor, 0, 0, 32, 32);
+      rect(COLORS[tile.zone] ?? floor, 0, 0, 32, 32);
       if (variation < 3) rect("#a35c2910", 0, 0, 32, 32);
       if (north) rect("#42233345", 0, 0, 32, 6);
+      if (!tile.zone && variation === 1) {
+        rect("#67412226",21,23,4,2);
+        rect("#67412226",17,26,2,1);
+      }
+      if (harbor && (west || east) && !tile.zone) {
+        rect("#fff7cd",west ? 5 : 25,8,2,16);
+      }
       if (west) rect("#42233329", 0, 0, 4, 32);
     } else if (!north && !south && !west && !east) {
       // Vrijstaand dekkingsblok op de site.
@@ -53,17 +81,39 @@ function paintBoard(ctx, map, size) {
       ctx.lineWidth = 4;
       ctx.stroke(new Path2D("M4 4L28 24M4 24L28 4"));
     } else {
-      rect(COLORS.wall, 0, 0, 32, 32);
+      rect(wall, 0, 0, 32, 32);
       if (variation === 1) rect("#ffffff09", 0, 0, 32, 32);
       if (!north) rect("#69808a", 0, 0, 32, 3);
       if (!west) rect("#566b78", 0, 0, 3, 32);
       if (!east) rect("#223045", 29, 0, 3, 32);
       if (!south) {
-        rect("#16263a", 0, 23, 32, 9);
+        rect("#16263a", 0, 20, 32, 12);
         rect("#617682", 0, 21, 32, 2);
-        rect("#2a3949", 1, 24, 30, 5);
+        rect(garden ? "#725342" : harbor ? "#193b50" : "#374253", 1, 24, 30, 5);
+        if (!harbor) {
+          rect("#ffffff35",2,24,28,1);
+          rect("#151d2877",variation%2 ? 10 : 24,25,2,5);
+        }
       }
       if (!variation) rect("#213449", 9, 12, 12, 3);
+      if (north && south && west && east && variation <= 1) {
+        if (garden) {
+          ctx.translate(16,16);
+          for (let i=0; i<9; i++) {
+            ctx.rotate(2.4);
+            ctx.fillStyle = i%2 ? "#68965b" : "#487248";
+            ctx.fill(new Path2D("M0 0Q-7 -10 1 -18Q7 -6 0 0"));
+          }
+        } else {
+          rect("#14293e",3,5,26,23);
+          rect(harbor ? "#bd6041" : "#647988",4,4,24,21);
+          for(let j=7;j<27;j+=5) rect("#0d20384d",j,6,2,17);
+          rect("#f9e1b5",5,6,7,3);
+        }
+      }
+      if (!south && east && west && harbor) {
+        for(let i=0;i<32;i+=8) rect("#f3be47",i,24,4,4);
+      }
     }
     ctx.restore();
   }));
@@ -97,7 +147,7 @@ export function drawUnits(ctx, units, tileSize) {
 }
 
 // De voet blijft op de tegel terwijl het papieren stuk beweegt.
-export function drawUnit(ctx, unit, x, y, tileSize, hop = 0, tilt = 0, fall = 0) {
+export function drawUnit(ctx, unit, x, y, tileSize, hop = 0, tilt = 0, fall = 0, look = 0) {
   const c = TEAM_COLORS[unit.team];
   ctx.save();
   ctx.translate((x + .5) * tileSize, (y + .5) * tileSize);
@@ -106,8 +156,11 @@ export function drawUnit(ctx, unit, x, y, tileSize, hop = 0, tilt = 0, fall = 0)
   ctx.beginPath();
   ctx.ellipse(1, 11, 14 - hop * 3, 5, 0, 0, Math.PI * 2);
   ctx.fill();
+  ctx.fillStyle = "#142238";
+  for (const side of [-1,1]) ctx.fillRect(side*6-4,9-hop*4,8,5);
   ctx.translate(0, 11 - hop * 6);
   ctx.rotate(tilt + fall * 1.45);
+  ctx.scale(1, 1 - .65 * Math.abs(fall));
   ctx.translate(0, -11);
   const piece = (path, fill, stroke = "#152134", width = 2) => {
     const shape = new Path2D(path);
@@ -121,6 +174,16 @@ export function drawUnit(ctx, unit, x, y, tileSize, hop = 0, tilt = 0, fall = 0)
   const outline = "M-10 11L-8 0Q-16 -16 0 -16Q16 -16 9 0L11 11Z";
   piece(outline, c.fill, "#fff6dc", 5);
   piece(outline, c.fill);
+  ctx.save();
+  ctx.translate(look * 2, 0);
+  if (unit.team === "CT") {
+    piece("M-12 -9 Q-11 -18 0 -18 Q11 -18 12 -9Z", "#489eee");
+    piece("M-3 -17H3V-11H-3Z", "#b2edff", "#172e46", 1);
+  } else {
+    piece("M-11 -9L-10 -14Q0 -17 11 -14L12 -10Z", "#ff9141");
+    piece("M-9 -12L-16 -15L-14 -10L-17 -6L-8 -9Z", "#ff7235", "#172e46", 1);
+  }
+  ctx.scale(1 - Math.abs(look) * .17, 1);
   piece("M-10 -9L10 -9L9 -3L-9 -3Z", "#152134");
   if (unit.team === "CT") {
     piece("M-9 -8H9L7 -4H2L0 -6L-2 -4H-7Z", "#aff5ff", "#152134", 1);
@@ -130,6 +193,12 @@ export function drawUnit(ctx, unit, x, y, tileSize, hop = 0, tilt = 0, fall = 0)
     ctx.fillRect(-6,-8,4,3);
     ctx.fillRect(2,-8,4,3);
   }
+  ctx.restore();
+  ctx.fillStyle = "#fff";
+  ctx.fillStyle="#192839";
+  const length = unit.weapon === "SMG" ? 9 : unit.weapon === "Sniper" ? 20 : 14;
+  ctx.fillRect(10,9-length,3,length);
+  if (unit.weapon === "Sniper") ctx.fillRect(13,-6,2,6);
   ctx.fillStyle = "#fff";
   ctx.font = "1000 13px system-ui";
   ctx.textAlign = "center";
@@ -151,25 +220,13 @@ export function drawReachable(ctx, tiles, tileSize, team) {
   const set = new Set(list.map((t) => `${t.x},${t.y}`));
   const c = TEAM_COLORS[team] ?? TEAM_COLORS.T;
 
+  ctx.save();
   ctx.fillStyle = c.fill;
-  ctx.globalAlpha = 0.28;
+  ctx.globalAlpha = .17;
   for (const t of list) ctx.fillRect(t.x * tileSize, t.y * tileSize, tileSize, tileSize);
   ctx.globalAlpha = 1;
 
-  ctx.fillStyle = c.stroke;
-  ctx.globalAlpha = .65;
-  ctx.beginPath();
-  for (const { x, y } of list) {
-    const cx = (x + .5) * tileSize, cy = (y + .5) * tileSize;
-    ctx.moveTo(cx + 2, cy);
-    ctx.arc(cx, cy, 2, 0, Math.PI * 2);
-  }
-  ctx.fill();
-  ctx.globalAlpha = 1;
-
   // rand: alleen randen waar de buurtegel níet bereikbaar is
-  ctx.strokeStyle = c.stroke;
-  ctx.lineWidth = 2.5;
   ctx.beginPath();
   for (const t of list) {
     const x0 = t.x * tileSize, y0 = t.y * tileSize, x1 = x0 + tileSize, y1 = y0 + tileSize;
@@ -178,13 +235,45 @@ export function drawReachable(ctx, tiles, tileSize, team) {
     if (!set.has(`${t.x - 1},${t.y}`)) { ctx.moveTo(x0, y0); ctx.lineTo(x0, y1); }
     if (!set.has(`${t.x + 1},${t.y}`)) { ctx.moveTo(x1, y0); ctx.lineTo(x1, y1); }
   }
+  ctx.strokeStyle = "#13253a";
+  ctx.lineWidth = 4;
   ctx.stroke();
+  ctx.strokeStyle = "#fff9e6";
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  ctx.restore();
+}
+
+// Een eigen vorm voor mogelijke stappen, ook boven zicht en andermans pad.
+export function drawSteps(ctx, tiles, size) {
+  ctx.save();
+  ctx.beginPath();
+  const r = size * .145;
+  for (const {x, y} of tiles) {
+    const cx = (x + .5) * size, cy = (y + .5) * size;
+    ctx.moveTo(cx + r, cy);
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  }
+  ctx.fillStyle = "#fffdf1";
+  ctx.strokeStyle = "#102238";
+  ctx.lineWidth = 2.5;
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
 }
 
 export function drawHover(ctx, x, y, tileSize, valid) {
-  ctx.strokeStyle = valid ? "rgba(20, 20, 20, 0.8)" : "rgba(200, 40, 40, 0.6)";
-  ctx.lineWidth = 2;
-  ctx.strokeRect(x * tileSize + 1, y * tileSize + 1, tileSize - 2, tileSize - 2);
+  ctx.save();
+  ctx.strokeStyle = valid ? "#102238" : "#c33939";
+  ctx.lineWidth = valid ? 5 : 2;
+  const box = [x * tileSize + 3, y * tileSize + 3, tileSize - 6, tileSize - 6];
+  ctx.strokeRect(...box);
+  if (valid) {
+    ctx.strokeStyle = "#fff";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(...box);
+  }
+  ctx.restore();
 }
 
 export function drawSelection(ctx, unit, tileSize) {
@@ -200,34 +289,51 @@ export function drawSelection(ctx, unit, tileSize) {
 }
 
 /** Gepland pad: stippellijn met genummerde stappen. */
-export function drawPath(ctx, unit, tileSize, active) {
+export function drawPath(ctx, unit, tileSize, active, muted = false, previewFrom = Infinity) {
   if (!unit.path.length) return;
   const c = TEAM_COLORS[unit.team];
   const center = (p) => [(p.x + 0.5) * tileSize, (p.y + 0.5) * tileSize];
 
-  ctx.strokeStyle = c.stroke;
-  ctx.globalAlpha = active ? 0.95 : 0.55;
-  ctx.lineWidth = active ? 3 : 2;
-  ctx.setLineDash([6, 4]);
+  ctx.save();
+  ctx.lineJoin = "round";
+  ctx.strokeStyle = "#102238";
+  ctx.globalAlpha = active ? 1 : muted ? .42 : .65;
+  ctx.lineWidth = active ? 6 : 3;
+  if (!active) ctx.setLineDash([6, 4]);
   ctx.beginPath();
   ctx.moveTo(...center(unit));
   for (const p of unit.path) ctx.lineTo(...center(p));
   ctx.stroke();
   ctx.setLineDash([]);
+  if (active) {
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = "#fff9e6";
+    ctx.stroke();
+  }
 
-  ctx.font = `bold ${Math.round(tileSize * 0.3)}px system-ui, sans-serif`;
+  ctx.font = `900 ${Math.round(tileSize * .38)}px system-ui`;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  unit.path.forEach((p, i) => {
+  if (!muted) unit.path.forEach((p, i) => {
     const [cx, cy] = center(p);
-    ctx.fillStyle = c.fill;
+    const preview = i >= previewFrom;
+    ctx.fillStyle = preview ? "#fff9e6" : active ? "#102238" : c.fill;
     ctx.beginPath();
-    ctx.arc(cx, cy, tileSize * 0.2, 0, Math.PI * 2);
+    ctx.arc(cx, cy, tileSize * (active ? .31 : .23), 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = c.text;
+    ctx.strokeStyle = preview ? "#102238" : "#fff9e6";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.fillStyle = preview ? "#102238" : "#fff";
     ctx.fillText(String(i + 1), cx, cy + 1);
+    if (p.quiet) {
+      ctx.fillStyle = "#15223c";
+      ctx.fillRect(cx-8,cy+8,16,5);
+      ctx.fillStyle = "#83ffe3";
+      ctx.fillRect(cx-6,cy+9,12,3);
+    }
   });
-  ctx.globalAlpha = 1;
+  ctx.restore();
 }
 
 // Grote letter A/B midden in elke bombsite.
@@ -323,75 +429,6 @@ export function drawCorpse(ctx, unit, x, y, tileSize) {
   ctx.moveTo(cx + s, cy - s); ctx.lineTo(cx - s, cy + s);
   ctx.stroke();
   ctx.globalAlpha = 1;
-}
-
-// --- Duels ---
-
-/**
- * Schotlijn tussen twee duellisten + label met winkansen.
- * @param t 0..1 voortgang van de duel-animatie
- */
-export function drawDuel(ctx, duel, posA, posB, t, tileSize) {
-  const ax = (posA.x + 0.5) * tileSize, ay = (posA.y + 0.5) * tileSize;
-  const bx = (posB.x + 0.5) * tileSize, by = (posB.y + 0.5) * tileSize;
-  const winnerIsA = duel.winner === duel.a;
-
-  const [sx, sy, dx, dy] = winnerIsA ? [ax, ay, bx, by] : [bx, by, ax, ay];
-  ctx.save();
-  ctx.translate(sx, sy);
-  ctx.rotate(Math.atan2(dy - sy, dx - sx));
-  const distance = Math.hypot(dx - sx, dy - sy);
-  const shot = Math.min(1, t / .22);
-  if (distance > 0 && t < .4) {
-    ctx.globalAlpha = Math.min(1, (.4 - t) * 6);
-    ctx.fillStyle = "#c64225";
-    ctx.fillRect(0, -3, distance * shot, 6);
-    ctx.fillStyle = "#fff5ab";
-    ctx.fillRect(0, -1.5, distance * shot, 3);
-  }
-  // Korte mondingsvlam gevolgd door een inslag en losse papiersnippers.
-  const impact = (t - .22) / .56;
-  const burst = impact < 0 ? Math.sin(shot * Math.PI) : Math.max(0, 1 - impact * 2);
-  ctx.translate(impact < 0 ? Math.min(distance, tileSize * .5) : distance, 0);
-  ctx.globalAlpha = 1;
-  for (let i = 0; i < 10; i++) {
-    ctx.rotate(Math.PI / 5);
-    ctx.fillStyle = i % 2 ? "#fff6bf" : "#ff9d27";
-    const length = tileSize * burst * (i % 2 ? .5 : .85);
-    ctx.beginPath();
-    ctx.moveTo(0, -4);
-    ctx.lineTo(length, 0);
-    ctx.lineTo(0, 4);
-    ctx.fill();
-    if (impact > 0 && impact < 1) {
-      ctx.fillRect(tileSize * (.4 + impact), 0, 8 * (1 - impact), 3);
-    }
-  }
-  ctx.restore();
-
-  // label in het midden
-  const pA = Math.round(duel.chanceA * 100);
-  const text = `${duel.a} ${pA}% · ${100 - pA}% ${duel.b}`;
-  ctx.font = `bold ${Math.round(tileSize * 0.36)}px system-ui, sans-serif`;
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  const my = Math.max(15, Math.min(ay, by) - tileSize);
-  const w = ctx.measureText(text).width + 14, h = tileSize * 0.62;
-  const mx = Math.max(w / 2, Math.min(ctx.canvas.width - w / 2, (ax + bx) / 2));
-  ctx.fillStyle = "#142338";
-  ctx.fillRect(mx - w / 2, my - h / 2, w, h);
-  ctx.fillStyle = "#fff";
-  ctx.fillText(text, mx, my + 1);
-
-  // winnaar-markering na de flits
-  if (t > 0.35) {
-    const wx = winnerIsA ? ax : bx, wy = winnerIsA ? ay : by;
-    ctx.strokeStyle = "#ffe066";
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.arc(wx, wy, tileSize * 0.5, 0, Math.PI * 2);
-    ctx.stroke();
-  }
 }
 
 // --- Debug ---

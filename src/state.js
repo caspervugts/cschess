@@ -1,5 +1,6 @@
 // Game-state. Pure functies: geen DOM/canvas.
 
+import { loadout } from "./weapons.js";
 import { updateLastSeen } from "./los.js";
 
 export const TEAMS = ["T", "CT"];
@@ -20,7 +21,10 @@ export function createGame(map, config) {
         team,
         x: spawns[i].x,
         y: spawns[i].y,
-        alive: true,
+        alive: true, quiet: false, smokeTarget: null,
+        weapon: loadout[i] ?? "Rifle",
+        facing: team === "T" ? "N" : "S",
+        aim: null, // gekozen richting op de bestemming
         path: [],     // geplande stappen [{x,y}], gevuld in de planfase
         action: null, // null | "plant" | "defuse" (dan staat de unit de hele ronde stil)
       });
@@ -28,6 +32,7 @@ export function createGame(map, config) {
   }
 
   const state = {
+    clouds: [], grenades: {T:1, CT:2}, heard: {T:[], CT:[]},
     round: 1,
     phase: "plan_T",
     handoverTo: null, // welke fase na het overdrachtscherm komt
@@ -78,6 +83,7 @@ export function finishHandover(state) {
 export function nextRound(state) {
   for (const u of state.units) { u.path = []; u.action = null; }
   state.round += 1;
+  state.clouds = state.clouds.filter(c => c.until >= state.round);
   state.phase = "handover";
   // Alle T dood maar de bom ligt nog: T hoeft niet te plannen.
   state.handoverTo = state.units.some((u) => u.alive && u.team === "T") ? "plan_T" : "plan_CT";

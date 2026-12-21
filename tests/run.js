@@ -1,10 +1,18 @@
+import { planFor, applyPlan } from "../src/pvp.js";
+import { arenas } from "../src/maps/arenas.js";
+import { canThrow, field, footsteps, relocate } from "../src/field.js";
+import { boardPoint } from "../src/projection.js";
 // Simpele tests zonder framework. Draaien met: npm test  (of: node tests/run.js)
 
+import { plannedFacing } from "../src/facing.js";
+import { weaponRange } from "../src/weapons.js";
 import { stepVision, visibleStep } from "../src/playback.js";
+import { holdsCorner, modifiers } from "../src/tactics.js";
+import { duelScene } from "../src/duel.js";
 import { parseMap } from "../src/map.js";
 import { defaultConfig, maxStepsFor } from "../src/config.js";
-import { createGame } from "../src/state.js";
-import { clickTile, undoStep } from "../src/planning.js";
+import { createGame, nextRound } from "../src/state.js";
+import { clickTile, undoStep, reachableTiles, stepsLeft } from "../src/planning.js";
 import { resolveRound, duelChance, checkWinner, canPlant, canDefuse } from "../src/rules.js";
 import { hasLOS, canSee, teamVision } from "../src/los.js";
 import { createRng } from "../src/rng.js";
@@ -48,6 +56,8 @@ const cfg = (over = {}) => ({ ...defaultConfig, ...over });
 function setup(positions, over) {
   const s = createGame(testMap, cfg(over));
   for (const u of s.units) {
+    // Op de testmap staan de teams links en rechts tegenover elkaar.
+    u.facing = u.team === "T" ? "E" : "W";
     const p = positions[u.id];
     if (p) { u.x = p[0]; u.y = p[1]; } else u.alive = false;
   }
@@ -195,6 +205,7 @@ test("dichtstbijzijnde eerst; dode unit vecht niet meer", () => {
 });
 test("stilstaande unit krijgt bonus in duel", () => {
   const s = setup({ T1: [3, 2], CT1: [8, 1] });
+  U(s, "T1").aim = "E";
   U(s, "T1").path = P([3, 1]); // loopt het zicht in, CT1 houdt de hoek
   const r = resolveRound(s, testMap, always(0.0));
   const d = r.frames.flatMap((f) => f.events).find((e) => e.type === "duel");
@@ -252,6 +263,7 @@ test("bom planten lukt na een ronde stilstaan", () => {
 test("duel onderbreekt het planten", () => {
   const s = setup({ T1: [8, 5], CT1: [8, 2] });
   U(s, "T1").action = "plant";
+  U(s, "T1").aim = "N";
   const r = resolveRound(s, testMap, always(0)); // T1 wint het duel, maar is onderbroken
   eq(r.state.bomb, null);
   eq(r.frames.flatMap((f) => f.events).some((e) => e.type === "plant_failed"), true);
@@ -303,6 +315,121 @@ test("na de ronde zijn acties gewist", () => {
   eq(U(resolveRound(s, testMap, always(0)).state, "T1").action, null);
 });
 
+console.log("\nKijkrichting en wapens");
+test("zichtkegel omvat de diagonalen, maar geen zij- of achtervakjes", () => {
+  const pos = { x: 3, y: 3, facing: "N" };
+  for (const [x, y, expected] of [[3,1,true], [4,2,true], [4,3,false], [3,4,false]]) {
+    eq(canSee(testMap, pos, {x,y}, 6), expected);
+  }
+});
+test("auto volgt laatste stap, handmatig draaien gebeurt pas bij aankomst", () => {
+  const s = setup({ T1: [1, 1], CT1: [10, 5] });
+  const u = U(s, "T1");
+  u.path = P([2,1], [2,2]);
+  eq(plannedFacing(u), "S");
+  u.aim = "W";
+  eq(plannedFacing(u), "W");
+  const r = resolveRound(s, testMap, always(0));
+  eq(r.frames[1].positions.T1.facing, "E");
+  eq(r.frames[2].positions.T1.facing, "W");
+  eq(U(r.state, "T1").aim, null);
+  eq(U(r.state, "T1").facing, "W");
+});
+test("voortijdig duel annuleert de geplande draai", () => {
+  const s = setup({ T1: [1, 1], CT1: [8, 1], CT2: [10,5] });
+  Object.assign(U(s, "T1"), { path: P([2,1], [3,1]), aim: "W" });
+  eq(U(resolveRound(s, testMap, always(0)).state, "T1").facing, "E");
+});
+test("blind aan beide kanten geeft geen duel, flank en rug verhogen kans", () => {
+  const s = setup({ T1: [2, 1], CT1: [6, 1] });
+  const duel = () => resolveRound(s, testMap, always(0)).frames[1].events.find(e => e.type === "duel");
+  eq(duel().chanceA, .5);
+  U(s, "CT1").aim = "S";
+  eq(duel().chanceA, .6);
+  U(s, "CT1").aim = "E";
+  eq(duel().chanceA, .7);
+  U(s, "T1").aim = "W";
+  eq(duel(), undefined);
+});
+test("wapenbereik en SMG in beweging", () => {
+  const s = setup({ T2: [1,1], CT1: [6,1] });
+  eq(s.units.slice(0,3).map(u => weaponRange(u, 6)), [6,4,10]);
+  U(s,"T2").path = P([2,1]);
+  const d = resolveRound(s, testMap, always(0)).frames[1].events.find(e => e.type === "duel");
+  eq(d.weapons.T2, .15);
+  eq(d.chanceA, .5);
+});
+test("sniper onthult bij een schot alleen het contact, ook buiten SMG-bereik", () => {
+  const s = setup({ T2: [1,1], CT3: [10,1] });
+  const [a,b] = resolveRound(s, testMap, always(.99)).frames;
+  const d = b.events.find(e => e.type === "duel");
+  eq(d.weapons.CT3, .1);
+  eq(d.weapons.T2, -.2);
+  const vision = stepVision(testMap, s, a.positions, b.positions, b.events, "T");
+  eq(vision.start.has("10,1"), false);
+  eq(vision.end.has("10,1"), true);
+  eq(vision.end.has("9,1"), false);
+});
+
+test("draaien verruimt het echte zicht pas bij het afspelen", () => {
+  const s = setup({ T1: [1,1], CT1: [6,1] });
+  Object.assign(U(s, "T1"), { facing: "S", aim: "E" });
+  U(s, "CT1").facing = "E";
+  eq(teamVision(testMap, s.units, "T", 6).has("6,1"), false);
+  const [a,b] = resolveRound(s, testMap, always(0)).frames;
+  const vision = stepVision(testMap, s, a.positions, b.positions, b.events, "T");
+  eq(vision.start.has("4,1"), false);
+  eq(vision.end.has("4,1"), true);
+  eq(b.events.find(e => e.type === "duel").chanceA, .7);
+});
+
+console.log("\nDekking en steun");
+const firstDuels = (s, roll = 0) => resolveRound(s, testMap, always(roll))
+  .frames[1].events.filter(e => e.type === "duel");
+
+test("hoekdekking geldt vooraan, niet in de rug, naast een lange muur of van dichtbij", () => {
+  const s = setup({ T1: [5,1], CT1: [9,1] });
+  const u = U(s, "T1");
+  eq(holdsCorner(testMap, u), true);
+  eq(holdsCorner(testMap, { ...u, x: 4 }), false);
+  eq(firstDuels(s)[0].chanceA, .6);
+  for (const [x,y] of [[6,1],[2,1],[4,2]]) {
+    eq(modifiers(testMap, u, {x,y}, false, false, s.config).dekking, 0);
+  }
+});
+test("steun geeft één bonus en geen tweede worp tegen hetzelfde doel in die stap", () => {
+  const s = setup({ T1:[4,1], T2:[3,1], CT1:[7,1] }, { stepsPerRound:[1] });
+  const duels = firstDuels(s, .99);
+  eq(duels.length, 1);
+  eq(duels[0].chanceA, .65);
+  eq(duels[0].factors.T1.steun, 15);
+  eq(duels[0].winner, "CT1");
+  eq(JSON.stringify(duels[0]).includes("T2"), false, "helper blijft anoniem");
+});
+test("ook CT krijgt steun en de helper stopt op het contactmoment", () => {
+  const s = setup({ T1:[4,1], CT1:[7,1], CT2:[9,1] });
+  U(s,"CT2").path = P([8,1],[8,2]);
+  const r = resolveRound(s, testMap, always(.99));
+  const d = r.frames[1].events.find(e => e.type === "duel");
+  eq(d.chanceA, .35);
+  eq(d.factors.CT1.steun, 15);
+  eq(U(r.state,"CT2").y, 1);
+});
+test("geen steun buiten bereik, achter een muur, bij wegkijken of tijdens planten", () => {
+  for (const [x,y,extra] of [[2,1,{}],[4,3,{}],[3,1,{facing:"W"}],[3,1,{action:"plant"}]]) {
+    const s = setup({ T1:[4,1], T2:[x,y], CT1:[7,1] });
+    Object.assign(U(s,"T2"),extra);
+    eq(firstDuels(s)[0].factors.T1.steun, 0);
+  }
+});
+test("dekking, rug en steun samen respecteren de bovengrens", () => {
+  const s = setup({ T1:[5,1], T3:[2,1], CT1:[8,1] });
+  U(s,"CT1").facing = "E";
+  const d = firstDuels(s)[0];
+  eq([d.factors.T1.dekking,d.factors.T1.rug,d.factors.T1.steun], [10,20,15]);
+  eq(d.chanceA,.9);
+});
+
 console.log("\nBot");
 const demo = parseMap(simpleMap);
 const validPaths = (s) => s.units.every((u) => {
@@ -328,7 +455,7 @@ test("bot spiekt niet: vijandposities veranderen niets aan zijn plan", () => {
     ctPos.forEach(([x, y], i) => Object.assign(s.units[3 + i], { x, y }));
     s.lastSeen.T = {}; // zelfde kennis
     planBot(s, demo, "T", createRng(9), createBotMemory());
-    return JSON.stringify(s.units.filter((u) => u.team === "T").map((u) => [u.path, u.action]));
+    return JSON.stringify(s.units.filter((u) => u.team === "T").map((u) => [u.path, u.action, u.aim]));
   };
   eq(plan([[10, 2], [12, 2], [13, 2]]), plan([[2, 9], [20, 12], [11, 10]]));
 });
@@ -359,6 +486,169 @@ test("bot tegen bot: 50 partijen lopen af", () => {
       if (!s.winner) s.round++;
       if (s.round > 40) throw new Error(`partij ${g} loopt niet af`);
     }
+  }
+});
+
+console.log("\nDuelanimatie");
+const duel = { a: "T1", b: "CT1", winner: "T1", loser: "CT1" };
+test("camera houdt beide figuren in beeld, ook aan de rand en op dezelfde tegel", () => {
+  for (const [x,y,bx,by] of [[1,1,1,1], [22,22,22,22], [1,2,1,12], [12,22,22,22], [1,1,2,1]]) {
+    const positions = { T1: {x,y}, CT1: {x:bx,y:by} };
+    for (const t of [0,.12,.5,.95,1]) {
+      const scene = duelScene([duel], t, positions, 24, 24, false);
+      for (const actor of scene.actors) {
+        for (const axis of ["x","y"]) {
+          const center = (actor[axis] + .5) * scene.scale - scene[axis];
+          const margin = .6 * scene.scale;
+          eq(center >= margin && center <= 24 - margin, true, axis);
+        }
+      }
+      if (t === 0 || t === 1) eq(scene.scale, 1);
+      if (t === .5) eq(scene.actors[0].x !== scene.actors[1].x || scene.actors[0].y !== scene.actors[1].y, true);
+    }
+  }
+});
+test("duels in één stap volgen de spelvolgorde zonder toekomstige doden te tonen", () => {
+  const events = [duel, { a:"T1", b:"CT2", winner:"CT2", loser:"T1" }];
+  const positions = { T1:{x:1,y:1}, CT1:{x:4,y:1}, CT2:{x:6,y:1} };
+  const first = duelScene(events, .5, positions, 24, 24, false);
+  const second = duelScene(events, 1.5, positions, 24, 24, true);
+  eq(first.fallen.size, 0);
+  eq(second.event.winner, "CT2");
+  eq([...second.fallen], ["CT1"]);
+  eq(second.scale, 1, "minder beweging");
+  eq(positions.T1, {x:1,y:1});
+});
+
+console.log("\nKaarten en sandbox");
+for (const def of arenas) {
+  test(def.name + ": alle vloer bereikbaar, twee sites en speelbare botpartijen", () => {
+    const m = parseMap(def);
+    const start = {...m.unitSpawns.T[0],path:[]};
+    eq(reachableTiles(m,start,600).size+1,m.tiles.flat().filter(t=>!t.wall).length);
+    for (const site of ["A","B"]) eq(m.tiles.flat().filter(t=>t.zone==="site_"+site).length>=3,true);
+    for(let seed=1;seed<=5;seed++) {
+      let game=createGame(m,{...defaultConfig,seed});
+      const memory={T:createBotMemory(),CT:createBotMemory()};
+      while(!game.winner) {
+        for(const team of ["T","CT"]) planBot(game,m,team,createRng(seed*10+game.round),memory[team]);
+        for(const u of game.units) eq(stepsLeft(u,maxStepsFor(game.config,game.round))>=0,true);
+        game=resolveRound(game,m,createRng(seed+game.round)).state;
+        if(!game.winner) nextRound(game);
+        if(game.round>25) throw Error("partij loopt door");
+      }
+    }
+  });
+}
+test("sandbox verplaatst beide teams en weigert muren en bezette vakken",()=>{
+  const s=setup({T1:[2,1], CT1:[8,1]});
+  U(s,"T1").path=P([3,1]);
+  eq(relocate(testMap,s,"CT1",{x:5,y:2}),false);
+  eq(relocate(testMap,s,"T1",{x:8,y:1}),false);
+  eq(relocate(testMap,s,"CT1",{x:7,y:1}),true);
+  eq(relocate(testMap,s,"T1",{x:4,y:1}),true);
+  eq(U(s,"T1").path,[]);
+  eq(s.lastSeen.T.CT1.x,7);
+});
+test("bovenaanzicht koppelt elk vak aan de juiste plek op een geschaald bord", () => {
+  const canvas = {
+    width: 768, height: 768,
+    getBoundingClientRect: () => ({ left: 12, top: 55, width: 480, height: 480 }),
+  };
+  for (let x = 16; x < 768; x += 32) for (let y = 16; y < 768; y += 32) {
+    eq(boardPoint(canvas, 12 + x * 480 / 768, 55 + y * 480 / 768), { x, y });
+  }
+});
+
+console.log("\nSluipen en geluid");
+test("gemengd pad kost 1/2/1 punten, undo geeft het juiste budget terug",()=>{
+  const s=setup({T1:[1,1],CT1:[10,5]},{stepsPerRound:[4]});
+  const u=U(s,"T1");
+  clickTile(testMap,u,2,1,4);
+  u.quiet=true;
+  clickTile(testMap,u,3,1,4);
+  eq(stepsLeft(u,4),1);
+  eq(clickTile(testMap,u,4,1,4),false);
+  u.quiet=false;
+  clickTile(testMap,u,4,1,4);
+  const r=resolveRound(s,testMap,always(0));
+  eq(r.frames.map(f=>f.positions.T1.x),[1,2,2,3,4]);
+  undoStep(u);undoStep(u);
+  eq(stepsLeft(u,4),3);
+});
+test("voetstappen verraden alleen een zone, sluipen blijft stil",()=>{
+  const s=setup({T1:[1,1],CT1:[5,1]},{stepsPerRound:[2]});
+  U(s,"T1").facing="W";
+  U(s,"CT1").path=P([6,1]);
+  const noises=()=>resolveRound(s,testMap,always(0)).frames.flatMap(f=>f.events).filter(e=>e.type==="noise");
+  eq(noises(),[{tick:1,type:"noise",team:"T",zone:{x:5.5,y:1.5}}]);
+  U(s,"CT1").path[0].quiet=true;
+  eq(noises(),[]);
+});
+test("muren dempen geluid en meerdere lopers in één gebied geven één signaal",()=>{
+  const s=setup({T1:[3,3],CT1:[7,3],CT2:[7,2]});
+  const runners=[U(s,"CT1"),U(s,"CT2")];
+  const hear=()=>footsteps(testMap,testMap,s.units.filter(u=>u.alive),runners,"T",6);
+  eq(hear(),[]);
+  Object.assign(U(s,"T1"),{x:3,y:1,facing:"W"});
+  Object.assign(runners[0],{x:6,y:1});
+  Object.assign(runners[1],{x:7,y:1});
+  eq(hear().length,1);
+});
+
+console.log("\nRook");
+test("rook blokkeert schoten en zicht twee rondes, maar geen beweging",()=>{
+  const s=setup({T1:[1,1],CT1:[7,1]},{stepsPerRound:[1]});
+  U(s,"T1").smokeTarget={x:4,y:1};
+  const r=resolveRound(s,testMap,always(0));
+  eq(r.state.grenades,{T:0,CT:2});
+  eq(s.grenades,{T:1,CT:2});
+  eq(r.state.winner,null);
+  const m=field(testMap,r.state.clouds);
+  eq(hasLOS(m,{x:1,y:1},{x:7,y:1}),false);
+  eq(hasLOS(m,{x:3,y:1},{x:4,y:1}),false);
+  eq(clickTile(m,U(r.state,"T1"),4,1,4),true);
+  nextRound(r.state);
+  const r2=resolveRound(r.state,testMap,always(0));
+  eq(r2.state.winner,null);
+  nextRound(r2.state);
+  eq(r2.state.clouds,[]);
+  eq(resolveRound(r2.state,testMap,always(0)).state.winner,"T");
+});
+test("rookvoorraad, werplimiet en massieve muren",()=>{
+  const s=setup({T1:[1,1],T2:[2,1],CT1:[10,5]});
+  eq(canThrow(testMap,U(s,"T1"),{x:7,y:1}),false);
+  eq(canThrow(testMap,{x:4,y:3},{x:6,y:3}),false);
+  for(const id of ["T1","T2"]) U(s,id).smokeTarget={x:4,y:1};
+  const r=resolveRound(s,testMap,always(0));
+  eq(r.state.clouds.length,1);
+  eq(r.state.grenades.T,0);
+});
+
+console.log("\nOnline PvP");
+test("beide spelers berekenen dezelfde ronde na uitwisseling van plannen", () => {
+  const a = createGame(testMap, cfg({seed: 143}));
+  const b = structuredClone(a);
+  U(a,"T1").path = [{x:2,y:1,quiet:true},{x:3,y:1}];
+  U(a,"T1").aim = "E";
+  U(a,"T2").smokeTarget = {x:3,y:3};
+  U(b,"CT1").path = P([9,1],[8,1]);
+  applyPlan(a,testMap,"CT",planFor(b,"CT"));
+  applyPlan(b,testMap,"T",planFor(a,"T"));
+  eq(resolveRound(a,testMap,createRng(a.seed)),resolveRound(b,testMap,createRng(b.seed)));
+});
+test("ongeldige orders wijzigen geen enkel stuk", () => {
+  const state = createGame(testMap, cfg({stepsPerRound:[1]}));
+  const before = structuredClone(state);
+  for (const bad of [{id:"CT1"}, {path:P([5,3])}, {path:[{x:2,y:3,quiet:true}]},
+      {action:"plant"}, {aim:"NE"}, {smokeTarget:{x:10,y:2}}]) {
+    const plan = planFor(state,"T");
+    plan[0].aim = "E";
+    Object.assign(plan[1],bad);
+    let rejected = false;
+    try { applyPlan(state,testMap,"T",plan); } catch { rejected = true; }
+    eq(rejected,true);
+    eq(state,before);
   }
 });
 

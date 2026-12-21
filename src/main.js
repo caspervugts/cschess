@@ -1,14 +1,24 @@
+import { setupPeer } from "./peer.js";
+import { applyPlan, planFor } from "./pvp.js";
 // CS Chess – entrypoint.
 // Plannen (hotseat) → ronde afspelen met animatie → duels → winnaar.
 
+import { fireTimes, duelScene, beginCloseup, finishCloseup } from "./duel.js";
 import { stepVision, visibleStep } from "./playback.js";
-import { simpleMap } from "./maps/simple.js";
+import { arenas } from "./maps/arenas.js";
+import { canThrow, field, relocate } from "./field.js";
+import { clearBoard } from "./projection.js";
+import { drawSmoke, drawNoise, drawTargets } from "./effects.js";
+import { enableSound, sound } from "./sound.js";
 import { parseMap } from "./map.js";
 import { defaultConfig, maxStepsFor } from "./config.js";
 import {
   createGame, aliveUnits, unitAt, planningTeam, confirmPlan, finishHandover, nextRound,
 } from "./state.js";
-import { reachableTiles, clickTile, undoStep, stepsLeft } from "./planning.js";
+import { holdsCorner, total, COVER, SUPPORT } from "./tactics.js";
+import { weaponRange } from "./weapons.js";
+import { directions, plannedFacing } from "./facing.js";
+import { pathEnd, reachableTiles, clickTile, undoStep, stepsLeft } from "./planning.js";
 import { resolveRound, canPlant, canDefuse } from "./rules.js";
 import { teamVision, visibleTiles } from "./los.js";
 import { rngForRound, createRng } from "./rng.js";
@@ -16,14 +26,14 @@ import { planBot, createBotMemory } from "./bot.js";
 import { setupInput } from "./input.js";
 import { setupDebug, renderDebug } from "./debug.js";
 import {
-  drawBoard, drawUnit, drawReachable, drawHover, drawSelection, drawPath,
-  drawFog, drawGhost, drawCorpse, drawDuel, drawVision, drawBomb, drawExplosion, drawActionIcon,
+  drawFacing, drawBoard, drawUnit, drawSteps, drawReachable, drawHover, drawSelection, drawPath,
+  drawFog, drawGhost, drawCorpse, drawVision, drawBomb, drawExplosion, drawActionIcon,
 } from "./render.js";
 
 const TILE_SIZE = 32;
 const TICK_MS = 450;     // duur van één tick in de animatie
 const MOVE_PART = 0.75;  // deel van de tick dat units lopen; rest is korte pauze
-const DUEL_MS = 1300;    // extra tijd voor een tick waarin geschoten wordt
+const DUEL_MS = 1950;    // afspeelduur per duel bij normale snelheid
 
 const canvas = document.getElementById("board");
 const ctx = canvas.getContext("2d");
@@ -43,12 +53,16 @@ const el = {
   handoverTitle: document.getElementById("handover-title"),
   handoverText: document.getElementById("handover-text"),
   handoverBtn: document.getElementById("btn-handover"),
+  previewVision: document.getElementById("preview-vision"),
   modeSelect: document.getElementById("mode-select"),
 };
 
-const map = parseMap(simpleMap);
-canvas.width = map.width * TILE_SIZE;
-canvas.height = map.height * TILE_SIZE;
+const $ = id => document.getElementById(id);
+arenas.forEach((a,i) => $("arena").add(new Option(a.name, i)));
+let map = parseMap(arenas[0]);
+let audible = true;
+const sandbox = () => ui.mode === "sandbox";
+let baseline = null;
 
 let state;
 const ui = {
@@ -63,13 +77,77 @@ const settings = structuredClone({ ...defaultConfig, seed: null });
 const view = { speed: 1, fog: defaultConfig.fog, reveal: false, showVision: false };
 const RULE_KEYS = ["range", "stepsPerRound", "holdBonus", "roundLimit", "bomb", "bombRounds"];
 
-function newGame(seed = null) {
-  state = createGame(map, { ...structuredClone(settings), seed });
+function newGame(seed = null, config = settings) {
+  state = createGame(map, { ...structuredClone(config), seed });
+  Object.assign(ui, {selectedId:null, hover:null, throwing:false, dragging:false, drag:null});
   ui.log = [];
   ui.lastResolve = null;
   ui.botMem = createBotMemory();
   anim = null;
   console.log(`Nieuwe partij, seed ${state.seed}`);
+}
+
+// Online spelen beide kanten tegelijk. Een snellere speler kan al klaar zijn
+// voor de volgende ronde terwijl de ander nog naar de animatie kijkt.
+let online = null;
+$("pvp").addEventListener("click", () => enableSound(audible));
+const peer = setupPeer({
+  start(team, {arena, seed}) {
+    if (!Number.isInteger(arena) || !arenas[arena] || !Number.isInteger(seed)) throw Error();
+    online = {team, ready:0, sent:0, previousView:{...view}, error:null};
+    Object.assign(view, {fog:true, reveal:false, showVision:false, speed:1});
+    $("arena").value = arena;
+    map = parseMap(arenas[arena]);
+    newGame(seed, defaultConfig);
+    ui.mode = "online";
+    setMessage("");
+    beginOnlineRound();
+  },
+  receive(msg) {
+    if (!online || online.error) throw Error();
+    if (msg.type === "ready") {
+      const expected = state.round + (["resolve","resolved"].includes(state.phase) ? 1 : 0);
+      if (msg.round !== expected || online.ready >= expected) throw Error();
+      online.ready = expected;
+      sendIfReady();
+      update();
+      return;
+    }
+    if (msg.type !== "plan" || state.phase !== "waiting" ||
+        msg.round !== state.round || online.sent !== state.round) throw Error();
+    applyPlan(state,map,online.team === "T" ? "CT" : "T",msg.plan);
+    state.phase = "resolve";
+    startResolve();
+  },
+  lost(message) {
+    if (!online) return;
+    online.error = message;
+    ui.selectedId = null;
+    update();
+  }
+});
+
+function beginOnlineRound() {
+  state.phase = "plan_" + online.team;
+  state.handoverTo = null;
+  selectFirstUnit();
+  if (!ui.selectedId) return lockPlan();
+  update();
+}
+
+function lockPlan() {
+  state.phase = "waiting";
+  ui.selectedId = null;
+  setMessage("");
+  if (!peer.send({type:"ready",round:state.round})) return;
+  sendIfReady();
+  update();
+}
+
+function sendIfReady() {
+  if (state.phase !== "waiting" || online.ready !== state.round || online.sent === state.round) return;
+  online.sent = state.round;
+  peer.send({type:"plan",round:state.round,plan:planFor(state,online.team)});
 }
 
 // --- bot ---
@@ -111,7 +189,7 @@ function settingsPending() {
 // --- helpers ---
 
 function currentTeam() {
-  if (ui.mode === null) return null; // keuzescherm staat nog open
+  if (ui.mode === null || online?.error) return null; // keuzescherm staat nog open
   return planningTeam(state);
 }
 
@@ -140,17 +218,28 @@ function onTileClick(x, y) {
   const team = currentTeam();
   if (!team || anim) return; // niet plannen tijdens een herhaling
 
+  if (ui.dragging || !map.tiles[y]?.[x]) return;
   const clicked = unitAt(state, x, y);
   const sel = selectedUnit();
+  if (ui.throwing && sel) {
+    if (!canThrow(map,sel,{x,y})) return setMessage("Kies een paars vak binnen werpbereik.");
+    sel.smokeTarget = {x,y};
+    sel.path = [];
+    sel.action = null;
+    ui.throwing = false;
+    setMessage("Rook gepland. Klik op Rook om te annuleren.");
+    return update();
+  }
 
   if (clicked && clicked.team === team && clicked !== sel) {
     ui.selectedId = clicked.id;
+    setMessage("");
     return update();
   }
   if (!sel) return;
 
   const changed = clickTile(map, sel, x, y, maxSteps());
-  if (changed && sel.path.length) sel.action = null; // lopen = niet planten/defusen
+  if (changed && sel.path.length) { sel.action = null; sel.smokeTarget = null; } // lopen = niet planten/defusen
   setMessage(changed || (x === sel.x && y === sel.y) ? "" : "Die tegel is niet bereikbaar.");
   update();
 }
@@ -159,6 +248,8 @@ function onTileClick(x, y) {
 function onAction() {
   const sel = selectedUnit();
   if (!sel || !currentTeam() || anim) return;
+  ui.throwing = false;
+  sel.smokeTarget = null;
   if (sel.action) sel.action = null;
   else if (canPlant(map, state, sel)) {
     // maar één T plant per ronde: plant-actie verhuist van een eventuele teamgenoot
@@ -176,22 +267,36 @@ function onAction() {
 
 function onUndo() {
   const sel = selectedUnit();
-  if (sel && currentTeam()) undoStep(sel);
+  if (anim) return;
+  if (ui.throwing) { ui.throwing = false; setMessage(""); }
+  else if (sel && currentTeam()) {
+    if (sel.smokeTarget) { sel.smokeTarget = null; setMessage(""); }
+    else undoStep(sel);
+  }
   update();
 }
 
 function onClear() {
   const sel = selectedUnit();
-  if (sel && currentTeam()) sel.path = [];
+  if (anim) return;
+  ui.throwing = false;
+  if (sel && currentTeam()) { sel.path = []; sel.smokeTarget = null; setMessage(""); }
   update();
 }
 
 function onConfirm() {
   if (!currentTeam() || anim) return;
+  if (ui.throwing || ui.dragging) return;
+  if (sandbox() && state.phase === "plan_T") {
+    baseline = structuredClone(state);
+    for (const u of baseline.units) Object.assign(u, {path:[], aim:null, action:null, smokeTarget:null, quiet:false});
+  }
+  if (online) return lockPlan();
   confirmPlan(state);
   ui.selectedId = null;
   ui.hover = null;
   setMessage("");
+  if (sandbox()) return onHandoverContinue();
   if (botTeam()) return advanceWithBot();
   update();
 }
@@ -204,14 +309,26 @@ function onHandoverContinue() {
 }
 
 function onNextRound() {
+  if (online) {
+    if (online.error || state.phase !== "resolved" || anim) return;
+    nextRound(state);
+    setMessage("");
+    return beginOnlineRound();
+  }
   state.config = structuredClone(settings); // debug-instellingen gaan nu in
   nextRound(state);
+  if (sandbox()) { finishHandover(state); selectFirstUnit(); }
   setMessage("");
   if (botTeam()) advanceWithBot();
   update();
 }
 
 function onRestart() {
+  if (online) {
+    peer.close();
+    Object.assign(view, online.previousView);
+    online = null;
+  }
   newGame();
   setMessage("");
   ui.mode = null; // modus opnieuw kiezen
@@ -219,7 +336,12 @@ function onRestart() {
 }
 
 function onChooseMode(mode) {
+  map = parseMap(arenas[Number($("arena").value)]);
+  newGame(state.seed);
   ui.mode = mode;
+  enableSound(audible);
+  ui.dragging = sandbox();
+  baseline = sandbox() ? structuredClone(state) : null;
   selectFirstUnit();
   if (botTeam()) advanceWithBot();
   update();
@@ -231,6 +353,8 @@ function onHover(x, y) {
 }
 
 function onDeselect() {
+  ui.throwing = false;
+  setMessage("");
   ui.selectedId = null;
   update();
 }
@@ -258,23 +382,25 @@ function startResolve() {
 
 function playAnimation(before, result, replay) {
   const tickMs = TICK_MS / view.speed;
-  const duelMs = DUEL_MS / view.speed;
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const duelMs = (reduced ? 1150 : DUEL_MS) / view.speed;
 
   // Tijdschema: ticks met een duel duren langer.
   let t = 0;
-  const viewer = botTeam() ? ui.mode : null;
-  const contactsOnly = !viewer && view.fog && !view.reveal;
+  const viewer = online?.team ?? (botTeam() ? ui.mode : null);
+  const terrain = field(map,result.state.clouds);
+  const contactsOnly = !sandbox() && !viewer && view.fog && !view.reveal;
   const schedule = result.frames.slice(1).map((f, i) => {
-    const vision = stepVision(map, before, result.frames[i].positions, f.positions, f.events, viewer);
-    const hasDuel = f.events.some((e) => e.type === "duel");
+    const vision = stepVision(terrain, before, result.frames[i].positions, f.positions, f.events, viewer);
+    const duels = f.events.filter(e => e.type === "duel");
     const moveMs = contactsOnly ? 0 : tickMs;
-    const entry = { vision, start: t, duration: moveMs + (hasDuel ? duelMs : 0), hasDuel };
+    const entry = { vision, start: t, duration: moveMs + duels.length * duelMs, duels };
     t += entry.duration;
     return entry;
   });
 
   anim = {
-    viewer, before, frames: result.frames, result, schedule, contactsOnly, tickMs, duelMs, replay,
+    played: new Set(), reduced, viewer, before, frames: result.frames, result, schedule, contactsOnly, tickMs, duelMs, replay,
     round: before.round, start: performance.now(), tick: 0,
   };
   update();
@@ -288,9 +414,20 @@ function logRound(result) {
   for (const f of result.frames.slice(1)) {
     for (const e of f.events) {
       if (e.type === "duel") {
-        const pct = Math.round((e.winner === e.a ? e.chanceA : 1 - e.chanceA) * 100);
-        const held = e.held[e.winner] && !e.held[e.loser] ? ", hield de hoek" : "";
-        lines.push(`tick ${e.tick}: ${tag(e.winner)} schakelt ${tag(e.loser)} uit <small>(${pct}%${held})</small>`);
+        const chance = Math.round(e.chanceA * 100);
+        const explain = (id, pct) => {
+          const factors = Object.entries(e.factors[id])
+            .filter(([, value]) => value)
+            .map(([name, value]) => `${name} ${value > 0 ? "+" : ""}${value}`);
+          return `<div>${tag(id)} <b>${pct}%</b> · ${factors.join(", ") || "geen bonus"}</div>`;
+        };
+        const diff = total(e.factors[e.a]) - total(e.factors[e.b]);
+        const limit = Math.abs(diff) > 40 ? " · begrensd op 10–90%" : "";
+        lines.push(`Stap ${e.tick} · ${tag(e.winner)} schakelt ${tag(e.loser)} uit
+          <small class="odds">${explain(e.a, chance)}${explain(e.b, 100 - chance)}
+          Basis 50% per kant + verschil in punten${limit}</small>`);
+      } else if (e.type === "smoke") {
+        lines.push(`Rook actief t/m ronde ${state.round + 1}.`);
       } else if (e.type === "plant") {
         const b = result.state.bomb;
         lines.push(`💣 ${tag(e.unit)} plant de bom op <b>${e.site}</b> <small>(ontploft na ronde ${b.explodesAfterRound})</small>`);
@@ -314,11 +451,14 @@ function animate(now) {
   const k = anim.schedule.findIndex((s) => elapsed < s.start + s.duration);
 
   if (k === -1) {
+    for (const e of anim.frames.at(-1).events) {
+      if (["plant","defuse","explode"].includes(e.type)) sound(e.type);
+    }
     if (anim.replay) {
       anim = null;
       return update();
     }
-    if (anim.contactsOnly && !anim.schedule.some(s => s.hasDuel)) {
+    if (anim.contactsOnly && !anim.schedule.some(s => s.duels.length)) {
       setMessage("Geen contact deze ronde.");
     }
     state = anim.result.state;
@@ -335,7 +475,7 @@ function animate(now) {
   const local = elapsed - s.start;
   const moveDuration = anim.contactsOnly ? 0 : anim.tickMs * MOVE_PART;
   const moveT = moveDuration ? Math.min(1, local / moveDuration) : 1;
-  const duelT = s.hasDuel ? Math.min(1, Math.max(0, (local - moveDuration) / anim.duelMs)) : 0;
+  const duelT = s.duels.length ? Math.max(0, (local - moveDuration) / anim.duelMs) : 0;
   drawResolveFrame(k, easeInOut(moveT), duelT);
   requestAnimationFrame(animate);
 }
@@ -349,14 +489,43 @@ function easeInOut(t) {
 function drawResolveFrame(tick, t, duelT) {
   const from = anim.frames[tick].positions;
   const to = anim.frames[tick + 1].positions;
-  const events = anim.frames[tick + 1].events;
+  const scene = duelT > 0 ? duelScene(anim.schedule[tick].duels, duelT, to,
+    map.width, map.height, anim.reduced) : null;
 
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  clearBoard(ctx);
+  if (scene) beginCloseup(ctx, scene, TILE_SIZE);
   drawBoard(ctx, map, TILE_SIZE);
 
-  const fog = view.fog && !view.reveal;
+  const fog = !sandbox() && view.fog && !view.reveal;
   const vision = anim.schedule[tick].vision;
   if (fog) drawFog(ctx, map, t === 1 ? vision.end : vision.start, TILE_SIZE);
+
+  const events = anim.frames[tick+1].events;
+  const playOnce = (key, kind) => {
+    const id = tick + ":" + key;
+    if (anim.played.has(id)) return;
+    anim.played.add(id);
+    sound(kind);
+  };
+  if (events.some(e => e.type === "smoke")) playOnce("smoke","smoke");
+  if (anim.before.bomb && tick % 2 === 0) playOnce("bomb","bomb");
+  drawSmoke(ctx,map,anim.result.state.clouds,TILE_SIZE,anim.reduced ? 0 : (tick+t)*.4);
+  if (!anim.contactsOnly && t > .4 && events.some(e => e.type === "move" && !e.quiet &&
+      (sandbox() || anim.before.units.find(u => u.id === e.unit).team === anim.viewer))) playOnce("step","step");
+  for (const e of events) {
+    if (e.type !== "noise" || e.team !== anim.viewer) continue;
+    if (t > .4) playOnce("enemy","near");
+    if (!scene) drawNoise(ctx,e.zone,TILE_SIZE,anim.reduced ? 0 : t);
+  }
+  if (scene) {
+    for (const actor of scene.actors) {
+      const u = anim.before.units.find(unit => unit.id === actor.id);
+      for (const at of fireTimes(u, scene.event.winner === u.id)) {
+        if (scene.t >= at) playOnce(scene.index + ":" + u.id + ":" + at, u.weapon);
+      }
+    }
+    if (scene.t >= .56) playOnce("impact" + scene.index,"impact");
+  }
 
   // al eerder gesneuveld
   for (const u of anim.before.units) {
@@ -372,51 +541,44 @@ function drawResolveFrame(tick, t, duelT) {
       const a = from[u.id], b = to[u.id];
       const x = a.x + (b.x - a.x) * t;
       const y = a.y + (b.y - a.y) * t;
-      const hop = a.x === b.x && a.y === b.y ? 0 : Math.sin(Math.PI * t);
+      const hop = anim.reduced || (a.x === b.x && a.y === b.y) ? 0 : Math.sin(Math.PI * t);
       const tilt = hop * .18 * (b.x - a.x || (tick % 2 ? 1 : -1));
-      return { unit: u, x, y, hop, tilt, dies: !b.alive, rest: { ...u, x, y, path: u.path.slice(b.step) } };
+      return { unit: u, x, y, hop, tilt, rest: { ...u, x, y, path: u.path.slice(b.step) } };
     });
 
   if (anim.before.bomb) drawBomb(ctx, anim.before.bomb, anim.before.round, TILE_SIZE);
-  const showPlan = u => u.team === anim.viewer || view.reveal;
+  const showPlan = u => sandbox() || u.team === anim.viewer || view.reveal;
   for (const l of live) if (showPlan(l.unit)) drawPath(ctx, l.rest, TILE_SIZE, false);
   for (const l of live) {
-    let fall = 0;
-    if (l.dies && duelT > 0.35) {
-      // sneuvelt deze tick: uitfaden, daarna kruisje
-      const fade = Math.max(0, 1 - (duelT - 0.35) / 0.4);
-      if (fade === 0) { drawCorpse(ctx, l.unit, l.x, l.y, TILE_SIZE); continue; }
-      fall = 1 - fade;
-      ctx.globalAlpha = fade;
+    if (scene?.fallen.has(l.unit.id)) {
+      drawCorpse(ctx, l.unit, l.x, l.y, TILE_SIZE);
+      continue;
     }
-    drawUnit(ctx, l.unit, l.x, l.y, TILE_SIZE, l.hop, l.tilt, fall);
+    if (scene?.actors.some(actor => actor.id === l.unit.id)) continue;
+    drawUnit(ctx, l.unit, l.x, l.y, TILE_SIZE, l.hop, l.tilt);
+    drawFacing(ctx, l, (t === 1 ? to : from)[l.unit.id].facing, TILE_SIZE);
     if (l.unit.action && showPlan(l.unit)) drawActionIcon(ctx, l.unit.action, l.x, l.y, TILE_SIZE);
-    ctx.globalAlpha = 1;
   }
-
-  if (duelT > 0) {
-    for (const e of events) {
-      if (e.type === "duel") drawDuel(ctx, e, to[e.a], to[e.b], duelT, TILE_SIZE);
-    }
-  }
+  if (scene) finishCloseup(ctx, scene, anim.before.units, TILE_SIZE);
 }
 
 function draw() {
   if (anim) return; // de animatieloop tekent zelf
   const team = currentTeam();
   const sel = selectedUnit();
-  const reach = sel && team ? reachableTiles(map, sel, maxSteps()) : new Map();
-  const viewer = team ?? (botTeam() ? ui.mode : null);
-  const fog = view.fog && !view.reveal && state.phase !== "gameover";
+  const terrain = field(map,state.clouds);
+  const reach = sel && team && !ui.throwing && !ui.dragging ? reachableTiles(map, sel, maxSteps()) : new Map();
+  const viewer = team ?? online?.team ?? (botTeam() ? ui.mode : null);
+  const fog = !sandbox() && view.fog && !view.reveal && state.phase !== "gameover";
   const vision = !fog ? null : viewer
-    ? teamVision(map, state.units, viewer, state.config.range)
+    ? teamVision(terrain, state.units, viewer, state.config.range)
     : new Set();
   const visible = (x, y) => !vision || vision.has(`${x},${y}`);
 
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  clearBoard(ctx);
   drawBoard(ctx, map, TILE_SIZE);
   if (vision) drawFog(ctx, map, vision, TILE_SIZE);
-  if (reach.size) drawReachable(ctx, reach.values(), TILE_SIZE, team);
+
 
   // gesneuvelde units (iedereen zag ze vallen tijdens de resolve)
   for (const u of state.units) if (!u.alive) drawCorpse(ctx, u, u.x, u.y, TILE_SIZE);
@@ -431,34 +593,90 @@ function draw() {
     }
   }
 
+  drawSmoke(ctx,map,state.clouds,TILE_SIZE);
+  const plans = team && !ui.dragging ? aliveUnits(state,team).map(u => u.smokeTarget).filter(Boolean) : [];
+  if (team && !ui.dragging) {
+    if (ui.throwing && sel) {
+      drawTargets(ctx,map,sel,TILE_SIZE);
+      if (ui.hover && canThrow(map,sel,ui.hover)) plans.push(ui.hover);
+    }
+    drawSmoke(ctx,map,plans,TILE_SIZE,0,true);
+  }
+  // Het voorbeeld gebruikt alleen terrein. Het onthult geen nieuwe vijanden.
+  if (team && sel && !ui.throwing && !ui.dragging && el.previewVision.checked) {
+    const end = { ...pathEnd(sel), facing: plannedFacing(sel) };
+    const forecast = field(map, [...state.clouds, ...plans]);
+    const cone = visibleTiles(forecast, end, weaponRange(sel, state.config.range));
+    const allies = aliveUnits(state, team).filter(u => u !== sel && !u.action).map(u => {
+      const pos = { ...pathEnd(u), facing: plannedFacing(u) };
+      return { pos, seen: visibleTiles(forecast, pos, weaponRange(u, state.config.range)) };
+    });
+    ctx.save();
+    ctx.lineWidth = 1.5;
+    for (const key of cone) {
+      const [x, y] = key.split(",").map(Number);
+      if (map.tiles[y][x].wall) continue;
+      const overlap = allies.some(({ pos, seen }) =>
+        seen.has(key) && (pos.x !== x || pos.y !== y) && (end.x !== x || end.y !== y));
+      ctx.fillStyle = overlap ? "rgba(255,215,52,.56)" : "rgba(36,235,181,.28)";
+
+      ctx.fillRect(x * TILE_SIZE, y * TILE_SIZE, TILE_SIZE, TILE_SIZE);
+      ctx.fillStyle = overlap ? "#94610a" : "#00725e";
+      ctx.fillRect(x * TILE_SIZE + 3, y * TILE_SIZE + 3, TILE_SIZE - 6, 3);
+    }
+    ctx.restore();
+  }
+
   // zicht van de geselecteerde unit (debug)
   if (view.showVision && sel) {
-    const seen = [...visibleTiles(map, sel, state.config.range)].filter((k) => {
+    const seen = [...visibleTiles(terrain, sel, weaponRange(sel, state.config.range))].filter((k) => {
       const [x, y] = k.split(",").map(Number);
       return !map.tiles[y][x].wall;
     });
-    drawVision(ctx, seen, sel, state.config.range, TILE_SIZE);
+    drawVision(ctx, seen, sel, weaponRange(sel, state.config.range), TILE_SIZE);
   }
+
+  if (reach.size) drawReachable(ctx, reach.values(), TILE_SIZE, team);
 
   // de bom is voor beide teams bekend
   if (state.bomb) drawBomb(ctx, state.bomb, state.round, TILE_SIZE);
 
   // paden: tijdens planning alleen die van het eigen team (behalve in spiekmodus)
   for (const u of aliveUnits(state)) {
-    if (u.team !== team && !view.reveal) continue;
-    drawPath(ctx, u, TILE_SIZE, u === sel);
+    if (u.team !== team && !view.reveal && !sandbox()) continue;
+    if (u !== sel) drawPath(ctx, u, TILE_SIZE, false, !!sel);
+  }
+
+  if (sel && team) {
+    const steps = new Map(reach);
+    // Deze klikken selecteren een unit of korten het pad in.
+    for (const p of [...aliveUnits(state, team), ...sel.path]) steps.delete(`${p.x},${p.y}`);
+    const preview = { ...sel, path: [...sel.path] };
+    if (ui.hover && steps.has(`${ui.hover.x},${ui.hover.y}`)) {
+      clickTile(map, preview, ui.hover.x, ui.hover.y, maxSteps());
+    }
+    drawSteps(ctx, steps.values(), TILE_SIZE);
+    drawPath(ctx, preview, TILE_SIZE, true, false, sel.path.length);
   }
 
   // units: eigen team altijd, vijanden alleen als je ze ziet
   for (const u of aliveUnits(state)) {
-    if (u.team !== viewer && !visible(u.x, u.y)) continue;
+    if (ui.drag?.unit === u || (u.team !== viewer && !visible(u.x, u.y))) continue;
     drawUnit(ctx, u, u.x, u.y, TILE_SIZE);
     if (u.action && (u.team === team || view.reveal)) drawActionIcon(ctx, u.action, u.x, u.y, TILE_SIZE);
   }
   if (state.bomb?.exploded) drawExplosion(ctx, state.bomb, TILE_SIZE);
-  if (sel) drawSelection(ctx, sel, TILE_SIZE);
+  if (sel && !ui.dragging) drawSelection(ctx, sel, TILE_SIZE);
+  for (const u of aliveUnits(state)) {
+    if (ui.drag?.unit === u) continue;
+    if (u.team === team) drawFacing(ctx, pathEnd(u), plannedFacing(u), TILE_SIZE, u === sel);
+    else if (u.team === viewer || visible(u.x, u.y)) drawFacing(ctx, u, u.facing, TILE_SIZE);
+  }
 
-  if (ui.hover && team) {
+  if (ui.drag?.pos && map.tiles[ui.drag.pos.y]?.[ui.drag.pos.x]) {
+    drawUnit(ctx, ui.drag.unit, ui.drag.pos.x, ui.drag.pos.y, TILE_SIZE);
+  }
+  if (ui.hover && team && !ui.dragging && !ui.throwing) {
     const { x, y } = ui.hover;
     const valid = reach.has(`${x},${y}`)
       || (sel && sel.path.some((p) => p.x === x && p.y === y))
@@ -482,9 +700,17 @@ const REASON_TEXT = {
 function renderPanel() {
   const team = currentTeam();
   const phase = state.phase;
+  $("debug").hidden = !!online;
+  $("peer-state").hidden = !online;
+  if (online) {
+    const ready = online.ready === state.round && team;
+    $("peer-state").textContent = online.error ?? ("Online · Jij speelt " + online.team +
+      (ready ? " · Tegenstander klaar" : ""));
+  }
   el.phaseTitle.textContent =
+    phase === "waiting" ? "Wachten op tegenstander…" :
     anim?.replay ? `Herhaling ronde ${anim.round}… tick ${anim.tick + 1}/${anim.frames.length - 1}`
-    : team ? `Planfase – ${team}${botTeam() ? " (jij)" : ""} · max ${maxSteps()} stappen`
+    : team ? `Planfase – ${team}${botTeam() ? " (jij)" : ""} · ${maxSteps()} punten`
     : phase === "resolve" ? `Afspelen… tick ${(anim?.tick ?? 0) + 1}/${anim ? anim.frames.length - 1 : maxSteps()}`
     : phase === "resolved" ? `Ronde ${state.round} afgespeeld`
     : phase === "gameover" ? WINNER_TEXT[state.winner]
@@ -502,6 +728,8 @@ function renderPanel() {
   el.status.textContent =
     `Map: ${map.name} · Ronde ${state.round}/${state.config.roundLimit} · T ${alive("T")} – ${alive("CT")} CT${bombText}`;
 
+  $("cloud-status").hidden = !state.clouds.length;
+  $("cloud-status").textContent = state.clouds.map(c => `Rook t/m ronde ${c.until}`).join(" · ");
   if (phase === "gameover") setMessage(REASON_TEXT[state.winReason]?.() ?? "");
 
   // unit-lijst van het team dat plant
@@ -512,19 +740,48 @@ function renderPanel() {
     const left = stepsLeft(u, maxSteps());
     const what = u.action === "plant" ? "💣 planten"
       : u.action === "defuse" ? "✂ defusen"
-      : u.path.length ? `${u.path.length}/${maxSteps()} stappen${left === 0 ? " ✓" : ""}`
+      : u.smokeTarget ? "Rook"
+      : u.path.length ? `${maxSteps()-left}/${maxSteps()} pt${left === 0 ? " ✓" : ""}`
       : "stilstaan";
-    li.innerHTML = `<span>${u.id}</span><span class="steps">${what}</span>`;
-    li.addEventListener("click", () => { ui.selectedId = u.id; update(); });
+    li.innerHTML = `<span>${u.id} · ${u.weapon}<small>Bereik ${weaponRange(u, state.config.range)} · ${directions[plannedFacing(u)].arrow}</small></span><span class="steps">${what}</span>`;
+    li.addEventListener("click", () => { ui.throwing = false; setMessage(""); ui.selectedId = u.id; update(); });
     el.unitList.appendChild(li);
   }
 
   const sel = selectedUnit();
-  el.undo.hidden = el.clear.hidden = el.confirm.hidden = !team;
-  el.undo.disabled = el.clear.disabled = !sel?.path.length;
+  const facingPanel = document.getElementById("facing");
+  $("lab").hidden = !sandbox();
+  $("drag-mode").disabled = !!anim || !team;
+  $("drag-mode").setAttribute("aria-pressed",ui.dragging);
+  $("drag-mode").textContent = ui.dragging ? "Plannen" : "Verslepen";
+  $("restore").disabled = !!anim;
+  $("lab-tip").textContent = ui.dragging ? "Sleep beide teams naar vrije vakjes. Kies daarna Plannen." : "Plan T en CT. Herstel zet de beginopstelling terug.";
+  canvas.classList.toggle("dragging",ui.dragging);
+  facingPanel.hidden = !team || !sel || !!anim || ui.dragging;
+  if (!facingPanel.hidden) {
+    const left = state.grenades[team] - aliveUnits(state,team).filter(u => u.smokeTarget).length;
+    $("smoke").disabled = !sel.smokeTarget && left <= 0;
+    $("smoke").textContent = sel.smokeTarget || ui.throwing ? "× Rook" : "Rook · " + left;
+    $("smoke").setAttribute("aria-pressed",!!sel.smokeTarget || ui.throwing);
+    $("run").setAttribute("aria-pressed",!sel.quiet);
+    $("sneak").setAttribute("aria-pressed",sel.quiet);
+    const dir = directions[plannedFacing(sel)];
+    const covered = holdsCorner(map, { ...pathEnd(sel), facing: plannedFacing(sel) });
+    document.getElementById("cover-hint").textContent = covered
+      ? `Hoekdekking vooraan +${COVER} bij afstand > 1` : "Geen hoekdekking";
+    document.getElementById("support-hint").textContent = `Geel · mogelijke steun +${SUPPORT}`;
+    document.getElementById("aim-label").textContent = `Kijkrichting ${sel.id} · ${dir.label} ${dir.arrow}`;
+    for (const btn of facingPanel.querySelectorAll("button")) {
+      btn.setAttribute("aria-pressed", String(btn.dataset.aim === (sel.aim ?? "")));
+    }
+  }
+  el.undo.hidden = el.clear.hidden = el.confirm.hidden = !team || ui.dragging || !!anim;
+  el.confirm.disabled = ui.throwing;
+  el.confirm.textContent = sandbox() && team === "T" ? "Plan CT →" : "Klaar ✓";
+  el.undo.disabled = el.clear.disabled = !sel?.path.length && !sel?.smokeTarget && !ui.throwing;
 
   // plant/defuse-knop alleen als de geselecteerde unit het kan
-  const can = sel && team && !anim && (sel.action || canPlant(map, state, sel) || canDefuse(state, sel));
+  const can = sel && team && !ui.dragging && !anim && (sel.action || canPlant(map, state, sel) || canDefuse(state, sel));
   el.action.hidden = !can;
   if (can) {
     const kind = sel.action ?? (canPlant(map, state, sel) ? "plant" : "defuse");
@@ -533,8 +790,8 @@ function renderPanel() {
       : (kind === "plant" ? "💣 Plant bom" : "✂ Defuse");
     el.action.classList.toggle("active", !!sel.action);
   }
-  el.nextRound.hidden = phase !== "resolved";
-  el.restart.hidden = phase !== "gameover";
+  el.nextRound.hidden = !!anim || phase !== "resolved" || !!online?.error;
+  el.restart.hidden = !online?.error && (!!anim || phase !== "gameover");
 
   renderLog();
 }
@@ -601,7 +858,77 @@ function update() {
 
 // --- start ---
 
-setupInput(canvas, TILE_SIZE, { onTileClick, onHover, onUndo, onClear, onConfirm, onDeselect, onAction });
+$("audio").onclick = () => {
+  audible = !audible;
+  enableSound(audible);
+  $("audio").textContent = audible ? "Geluid aan" : "Geluid uit";
+  $("audio").setAttribute("aria-pressed",audible);
+  if (audible) sound("bomb");
+};
+$("menu-return").onclick = onRestart;
+$("drag-mode").onclick = () => {
+  ui.dragging = !ui.dragging;
+  ui.drag = null;
+  ui.throwing = false;
+  setMessage("");
+  if (!ui.dragging) selectFirstUnit();
+  update();
+};
+$("restore").onclick = () => {
+  state = structuredClone(baseline);
+  ui.dragging = true;
+  ui.throwing = false;
+  ui.lastResolve = null;
+  ui.log = [];
+  setMessage("");
+  selectFirstUnit();
+  update();
+};
+for (const mode of ["run","sneak"]) $(mode).onclick = () => {
+  selectedUnit().quiet = mode === "sneak";
+  ui.throwing = false;
+  selectedUnit().smokeTarget = null;
+  setMessage("");
+  update();
+};
+$("smoke").onclick = () => {
+  const sel = selectedUnit();
+  ui.throwing = !sel.smokeTarget && !ui.throwing;
+  sel.smokeTarget = null;
+  setMessage(ui.throwing ? "Kies een paars vak. Rook vervangt je pad voor deze ronde." : "");
+  update();
+};
+setupInput(canvas, TILE_SIZE, {
+  pickUp(pos) {
+    if (!sandbox() || !ui.dragging || anim) return false;
+    const unit = unitAt(state,pos.x,pos.y);
+    ui.drag = unit ? {unit, pos} : null;
+    return !!unit;
+  },
+  drag(pos) { if (ui.drag) { ui.drag.pos = pos; draw(); } },
+  drop(pos) {
+    if (!ui.drag) return;
+    if (pos && relocate(map,state,ui.drag.unit.id,pos)) {
+      ui.lastResolve = null;
+      baseline = structuredClone(state);
+      setMessage("");
+    } else if (pos) setMessage("Kies een vrij vloervak.");
+    ui.drag = null;
+    update();
+  },
+  onTileClick, onHover, onUndo, onClear, onConfirm, onDeselect, onAction });
+for (const btn of document.querySelectorAll("[data-aim]")) {
+  btn.addEventListener("click", () => {
+    const sel = selectedUnit();
+    if (!currentTeam() || !sel || anim) return;
+    sel.aim = btn.dataset.aim || null;
+    update();
+  });
+}
+el.previewVision.addEventListener("change", () => {
+  document.getElementById("vision-key").hidden = !el.previewVision.checked;
+  draw();
+});
 el.action.addEventListener("click", onAction);
 el.handoverBtn.addEventListener("click", onHandoverContinue);
 el.nextRound.addEventListener("click", onNextRound);
@@ -614,4 +941,4 @@ newGame();
 update(); // toont eerst het keuzescherm
 
 // Debug-toegang vanuit de browserconsole, bijv. cschess.state.units
-window.cschess = { get state() { return state; }, map, update };
+window.cschess = { get state() { return state; }, get map() { return map; }, update };

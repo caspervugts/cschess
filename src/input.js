@@ -1,3 +1,4 @@
+import { boardPoint } from "./projection.js";
 // Muis/toetsenbord → acties. Weet niets van tekenen; roept callbacks aan.
 
 /**
@@ -7,13 +8,20 @@
  */
 export function setupInput(canvas, tileSize, handlers) {
   const toTile = (ev) => {
-    // canvas kan via CSS geschaald zijn
-    const rect = canvas.getBoundingClientRect();
-    const px = (ev.clientX - rect.left) * (canvas.width / rect.width);
-    const py = (ev.clientY - rect.top) * (canvas.height / rect.height);
-    return { x: Math.floor(px / tileSize), y: Math.floor(py / tileSize) };
+    const point = boardPoint(canvas, ev.clientX, ev.clientY);
+    return { x: Math.floor(point.x / tileSize), y: Math.floor(point.y / tileSize) };
   };
 
+  canvas.addEventListener("pointerdown", ev => {
+    if (ev.button === 0 && handlers.pickUp(toTile(ev))) canvas.setPointerCapture(ev.pointerId);
+  });
+  canvas.addEventListener("pointermove", ev => {
+    if (canvas.hasPointerCapture(ev.pointerId)) handlers.drag(toTile(ev));
+  });
+  canvas.addEventListener("pointerup", ev => {
+    if (canvas.hasPointerCapture(ev.pointerId)) handlers.drop(toTile(ev));
+  });
+  canvas.addEventListener("pointercancel", () => handlers.drop(null));
   canvas.addEventListener("click", (ev) => {
     const { x, y } = toTile(ev);
     handlers.onTileClick(x, y);

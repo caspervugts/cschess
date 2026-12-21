@@ -4,6 +4,8 @@ Elke stap levert iets op dat je in de browser kunt zien of spelen. Na elke stap 
 
 ## Voortgang
 
+Na de eerste demo zijn sluipen, rook, geluid, sandbox en twee extra kaarten toegevoegd. Zie beslissingen #22 en #23.
+
 | Stap | Status |
 |---|---|
 | 0 – Projectskelet | ✅ klaar (2026-11-24) |
@@ -14,7 +16,7 @@ Elke stap levert iets op dat je in de browser kunt zien of spelen. Na elke stap 
 | 5 – Resolve: beweging + animatie | ✅ klaar (2026-11-26) |
 | 6 – LOS + fog of war | ✅ klaar (2026-11-26) |
 | 7 – Duels en winnen | ✅ klaar (2026-11-26) |
-| 8 – Debug-panel | ✅ klaar (2026-11-26) — sandbox (units slepen) uitgesteld |
+| 8 – Debug-panel | ✅ klaar (2026-11-26) — sandbox nu apart in het hoofdmenu |
 | 9 – Eerste playtest | 🔄 bezig (playtest #1 gedaan, zie 06) |
 | 10 – Bom planten | ✅ klaar (2026-11-26) |
 | 11 – Bot-tegenstander | ✅ klaar (2026-11-29) |

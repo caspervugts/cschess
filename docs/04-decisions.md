@@ -116,3 +116,15 @@ Format: **#nr – titel** · datum · keuze · overwogen alternatieven · waarom
 **2026-12-21** · Tegen de bot geldt het zicht van je eigen team per stap. Bij hotseat kijken beide spelers samen alleen naar de contactmomenten. Ook tussen rondes blijven ongeziene eindposities geheim. Zo kun je niet vooraf tellen hoeveel tegenstanders een route volgen.
 
 Hotseat dient alleen als lokale testmodus. De prioriteit ligt bij het perspectief van één speler per scherm.
+
+### #20 – Kijkrichting en wapens
+**2026-12-21** · Gekozen voor automatische looprichting met handmatig bijstellen op de bestemming en blinde hoeken. Elk team krijgt dezelfde drie wapens. De kegel van 90°, de vaste verdeling, het terugschieten en de kansmodifiers zijn voorlopige playtestkeuzes. Zie [spelregels](02-demo-rules.md#kijkrichting-en-wapens).
+
+### #21 – Dekking en lokale overmacht
+**2026-12-21** · Een open hoek geeft vooraan +10 procentpunt en één beschikbare helper geeft +15. De steun vervangt het afzonderlijke duel van de helper met datzelfde doel in die stap. De grens van 10–90% blijft gelden. Test vooral of de extra overlevingskans voor de voorste unit opweegt tegen het stoppen van de helper.
+
+### #22 – Geluid, beweging en rook
+Kies per paddeel een tempo. Eén renstap kost één punt en één sluipstap twee. Geluid geeft alleen een gebied aan. Het team van T krijgt één rookgranaat per partij en CT twee. De proefwaarden voor werpafstand, duur en gehoor staan in de [spelregels](02-demo-rules.md#rookgranaten).
+
+### #23 – Presentatie en testmodus
+Na proeven met 2.5D en isometrie blijft het bord voorlopig altijd in bovenaanzicht. Zo blijven de vakken tijdens het afspelen op dezelfde plek. Web Audio genereert de effecten lokaal. Naast Simple zijn Kade 7 en Kasbah beschikbaar. In de sandbox speel je beide kanten zonder mist of overdracht en kun je de stukken verslepen.

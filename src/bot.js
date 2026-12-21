@@ -8,10 +8,13 @@
 // CT-bot: verdeelt zich 2–1 over de sites en houdt posities vast (stilstaan = bonus). Schuift
 //         één unit door als er vijanden bij de zwakke site gezien zijn. Bom geplant → erheen en defusen.
 
+import { field, canThrow } from "./field.js";
 import { isWalkable } from "./map.js";
 import { maxStepsFor } from "./config.js";
 import { canPlant, canDefuse } from "./rules.js";
-import { distance } from "./los.js";
+import { directions, plannedFacing } from "./facing.js";
+import { weaponRange } from "./weapons.js";
+import { distance, visibleTiles } from "./los.js";
 
 const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 const key = (p) => `${p.x},${p.y}`;
@@ -29,7 +32,7 @@ export function createBotMemory() {
  */
 export function planBot(state, map, team, rng, mem) {
   const units = state.units.filter((u) => u.alive && u.team === team);
-  for (const u of units) { u.path = []; u.action = null; }
+  for (const u of units) { u.path = []; u.action = null; u.aim = null; u.smokeTarget = null; }
   if (!units.length) return;
 
   mem.sites ??= siteTiles(map);
@@ -39,6 +42,48 @@ export function planBot(state, map, team, rng, mem) {
   const ctx = { state, map, rng, mem, steps: maxStepsFor(state.config, state.round) };
   if (team === "T") planT(ctx, units);
   else planCT(ctx, units);
+
+  // Geluid levert alleen grove zones op. Benut resterende punten voor stille stappen.
+  const heard = state.heard[team];
+  let thrown = false;
+  for (const u of units) {
+    if (u.action) continue;
+    const spare = Math.min(u.path.length, ctx.steps - u.path.length);
+    for (let i = 0; i < spare; i++) u.path[u.path.length - 1 - i].quiet = true;
+    if (!thrown && !state.bomb && state.grenades[team] && !state.clouds.length &&
+        u.path.length >= 3 && heard.some(p => distance(p,u) < 6)) {
+      const pos = u.path[2];
+      if (canThrow(map,u,pos)) {
+        u.smokeTarget = {x:pos.x,y:pos.y};
+        u.path = [];
+        thrown = true;
+      }
+    }
+  }
+  map = field(map, state.clouds);
+  // Bewaak een vrije zichtlijn, bij voorkeur richting het andere team of een ghost.
+  for (const u of units) {
+    const end = u.path.at(-1) ?? u;
+    const range = weaponRange(u, state.config.range);
+    const forward = team === "T" ? "N" : "S";
+    let best = -1;
+    const auto = plannedFacing(u);
+    for (const facing of Object.keys(directions)) {
+      const tiles = visibleTiles(map, { ...end, facing }, range);
+      let score = (facing === forward ? 3 : 0) + (facing === auto ? 2 : 0);
+      for (const tile of tiles) {
+        const [x, y] = tile.split(",").map(Number);
+        if (isWalkable(map, x, y)) score++;
+      }
+      for (const zone of heard) {
+        if (tiles.has(key({x:Math.round(zone.x), y:Math.round(zone.y)}))) score += 6;
+      }
+      for (const ghost of Object.values(state.lastSeen[team])) {
+        if (tiles.has(key(ghost))) score += 12;
+      }
+      if (score > best) { best = score; u.aim = facing; }
+    }
+  }
 }
 
 // ---------------------------------------------------------------- T

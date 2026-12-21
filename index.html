@@ -4,20 +4,50 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>CS Chess</title>
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=11">
 </head>
 <body>
   <header>
     <h1>CS Chess</h1>
-    <span id="status">Demo v0</span>
+    <span id="status"></span>
+    <div class="tools">
+      <button id="audio" aria-pressed="true">Geluid aan</button>
+      <button id="menu-return">Menu</button>
+    </div>
   </header>
 
   <main>
     <canvas id="board" width="768" height="768"></canvas>
 
     <aside id="panel">
+      <p id="peer-state" role="status" hidden></p>
+      <section id="lab" hidden>
+        <b>Sandbox</b>
+        <button id="drag-mode">Verslepen</button>
+        <button id="restore">Herstel</button>
+        <small id="lab-tip"></small>
+      </section>
       <h2 id="phase-title">Planfase</h2>
+      <small id="cloud-status" hidden></small>
       <ul id="unit-list"></ul>
+      <section id="facing" hidden>
+        <div id="pace">
+          <button id="run">Ren · 1</button>
+          <button id="sneak">Sluip · 2</button>
+          <button id="smoke">Rook</button>
+        </div>
+        <p id="aim-label"></p>
+        <div role="group" aria-labelledby="aim-label">
+          <button data-aim="">Auto</button>
+          <button data-aim="W" aria-label="West">←</button>
+          <button data-aim="N" aria-label="Noord">↑</button>
+          <button data-aim="S" aria-label="Zuid">↓</button>
+          <button data-aim="E" aria-label="Oost">→</button>
+        </div>
+        <small class="step-key">Witte stip · mogelijke stap</small>
+        <label class="vision-toggle"><input id="preview-vision" type="checkbox" checked> Zicht en steun tonen</label>
+        <small><span id="vision-key">Groen · gepland zicht<br><span id="support-hint"></span><br></span><span id="cover-hint"></span></small>
+      </section>
 
       <div class="buttons">
         <button id="btn-undo" title="Backspace / Z / rechtermuisknop">↶ Stap terug</button>
@@ -36,8 +66,15 @@
       <details class="help">
         <summary>Besturing</summary>
         <ul>
+          <li>Kies Ren (1 punt) of Sluip (2 punten) vóór elke route. Een turquoise streep onder het nummer betekent stil bewegen. Gouden geluidsgolven markeren een gebied, geen exact vakje.</li>
+          <li>Rook vervangt de route. Kies een vloervak binnen 5 tegels. De 3×3 wolk blokkeert zicht gedurende deze en de volgende ronde. Druk opnieuw om te annuleren.</li>
+          <li>Hoekdekking geeft +10 als je aan het einde van een muur naar de open ruimte kijkt en de tegenstander voor je staat, verder dan één tegel.</li>
+          <li>Geel toont overlap op de geplande eindposities. Voor +15 steun moeten jullie tegelijk dezelfde vijand kunnen beschieten. De helper stopt en krijgt die stap geen extra duel tegen dat doel.</li>
+          <li>Auto volgt de looprichting. De pijlen bepalen waar je bij aankomst kijkt. Zonder pad draai je bij de eerste stap.</li>
+          <li>Zicht is 90° naar voren. Een aanval op de flank geeft +10 procentpunt, van achteren +20.</li>
+          <li>Rifle is allround. SMG krijgt +15 bij bewegen. Sniper krijgt +10 bij stilstaan en −15 bij bewegen. Buiten je eigen bereik kun je alleen terugschieten (−20).</li>
           <li>Klik een eigen unit om te selecteren.</li>
-          <li>Klik een gemarkeerde tegel: pad wordt verlengd (ronde 1: max 8 stappen, ronde 2: 6, daarna 4).</li>
+          <li>Klik een gemarkeerde tegel: pad wordt verlengd (ronde 1: max 8 punten, ronde 2: 6, daarna 4).</li>
           <li>Klik op een stap in het pad: pad inkorten tot daar.</li>
           <li>Klik op de unit zelf: pad wissen (= stilstaan).</li>
           <li>Rechtermuisknop / Backspace: stap terug.</li>
@@ -51,9 +88,9 @@
 
         <fieldset>
           <legend>Spelregels <small id="dbg-pending"></small></legend>
-          <label>Bereik (tegels)
+          <label>Rifle-bereik (tegels)
             <input id="dbg-range" type="number" min="1" max="20" step="1"></label>
-          <label>Stappen per ronde
+          <label>Punten per ronde
             <input id="dbg-steps" type="text" placeholder="8,6,4"></label>
           <label>Bonus stilstaan (%)
             <input id="dbg-hold" type="number" min="0" max="40" step="5"></label>
@@ -100,12 +137,33 @@
       <h2><span>CS</span> CHESS</h2>
       <p>3 tegen 3 &nbsp; ◆ &nbsp; Plan je zetten</p>
       <div class="mode-buttons">
+        <label class="choose-map">Kaart <select id="arena"></select></label>
         <button data-mode="T"><strong>Speel als T</strong><small>Aanvallen tegen de bot</small></button>
         <button data-mode="CT"><strong>Speel als CT</strong><small>Verdedigen tegen de bot</small></button>
+        <button id="online"><strong>Online 1 tegen 1</strong><small>Speel op twee apparaten</small></button>
         <button data-mode="hotseat"><strong>Twee spelers</strong><small>Om de beurt op één scherm</small></button>
+        <button data-mode="sandbox"><strong>Sandbox</strong><small>Versleep en test beide teams</small></button>
       </div>
     </section>
   </div>
+
+  <dialog id="pvp" aria-labelledby="peer-title">
+    <h2 id="peer-title">Online 1 tegen 1</h2>
+    <p id="peer-info" role="status"></p>
+    <button id="peer-create" class="primary">Partij maken · T</button>
+    <div id="peer-output" hidden>
+      <label for="peer-out">Deel met je tegenstander</label>
+      <textarea id="peer-out" readonly rows="3"></textarea>
+      <button id="peer-copy">Kopiëren</button>
+    </div>
+    <div id="peer-input">
+      <label for="peer-in">Uitnodiging of antwoordcode</label>
+      <textarea id="peer-in" spellcheck="false" rows="3" placeholder="Plak hier de link of code"></textarea>
+      <button id="peer-accept" class="primary">Meedoen</button>
+    </div>
+    <p><small>Speel met iemand die je vertrouwt. WebRTC deelt netwerkadressen met je tegenstander en gebruikt Google STUN om verbinding te maken.</small></p>
+    <button id="peer-cancel">Terug naar menu</button>
+  </dialog>
 
   <!-- Overdrachtscherm: dekt het bord volledig af tussen de planbeurten -->
   <div id="handover" class="overlay" hidden>
@@ -116,6 +174,37 @@
     </div>
   </div>
 
-  <script type="module" src="src/main.js"></script>
+  <!-- Houd de gewijzigde spelmodules op dezelfde versie bij een browserupdate. -->
+  <script type="importmap">
+    {
+      "imports": {
+        "./src/peer.js": "./src/peer.js?v=11",
+        "./src/pvp.js": "./src/pvp.js?v=11",
+        "./src/bot.js": "./src/bot.js?v=11",
+        "./src/config.js": "./src/config.js?v=11",
+        "./src/debug.js": "./src/debug.js?v=11",
+        "./src/duel.js": "./src/duel.js?v=11",
+        "./src/effects.js": "./src/effects.js?v=11",
+        "./src/facing.js": "./src/facing.js?v=11",
+        "./src/field.js": "./src/field.js?v=11",
+        "./src/input.js": "./src/input.js?v=11",
+        "./src/los.js": "./src/los.js?v=11",
+        "./src/map.js": "./src/map.js?v=11",
+        "./src/maps/arenas.js": "./src/maps/arenas.js?v=11",
+        "./src/maps/simple.js": "./src/maps/simple.js?v=11",
+        "./src/planning.js": "./src/planning.js?v=11",
+        "./src/playback.js": "./src/playback.js?v=11",
+        "./src/projection.js": "./src/projection.js?v=11",
+        "./src/render.js": "./src/render.js?v=11",
+        "./src/rng.js": "./src/rng.js?v=11",
+        "./src/rules.js": "./src/rules.js?v=11",
+        "./src/sound.js": "./src/sound.js?v=11",
+        "./src/state.js": "./src/state.js?v=11",
+        "./src/tactics.js": "./src/tactics.js?v=11",
+        "./src/weapons.js": "./src/weapons.js?v=11"
+      }
+    }
+  </script>
+  <script type="module" src="src/main.js?v=11"></script>
 </body>
 </html>

@@ -3,16 +3,14 @@ import { teamVision } from "./los.js";
 // Zicht aan beide kanten van een stap. Op het contactmoment kijken ook
 // de units mee die in het daaropvolgende duel sneuvelen.
 export function stepVision(map, before, from, to, events, team) {
-  const start = new Set(), end = new Set();
+  let start = new Set(), end = new Set();
   if (team) {
     const units = before.units.filter(u => u.alive).map(u => ({ ...u, ...from[u.id] }));
-    const moved = units.map(u => ({ ...u, x: to[u.id].x, y: to[u.id].y }));
-    return {
-      start: teamVision(map, units, team, before.config.range),
-      end: teamVision(map, moved, team, before.config.range),
-    };
+    const moved = units.map(u => ({ ...u, ...to[u.id], alive: u.alive }));
+    start = teamVision(map, units, team, before.config.range);
+    end = teamVision(map, moved, team, before.config.range);
   }
-  // Op een gedeeld scherm zijn alleen de contacttegels openbaar.
+  // Een schot onthult de schutter op het contactmoment, ook buiten eigen bereik.
   for (const e of events) {
     if (e.type !== "duel") continue;
     for (const id of [e.a, e.b]) end.add(`${to[id].x},${to[id].y}`);

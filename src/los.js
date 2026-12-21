@@ -1,5 +1,7 @@
 // Line of sight en zicht (fog of war). Puur: geen DOM/canvas.
 
+import { directions } from "./facing.js";
+import { weaponRange } from "./weapons.js";
 import { isWall, inBounds } from "./map.js";
 
 /** Euclidische afstand in tegels. */
@@ -34,11 +36,21 @@ function clearLine(map, a, b) {
  * (Bresenham is niet altijd symmetrisch; zo ziet B A altijd als A B ziet).
  */
 export function hasLOS(map, a, b) {
+  if (map.smoke && (a.x !== b.x || a.y !== b.y)) {
+    const obscured = p => map.smoke.has(`${p.x},${p.y}`);
+    if (obscured(a) || obscured(b) || lineBetween(a,b).some(obscured) ||
+        lineBetween(b,a).some(obscured)) return false;
+  }
   return clearLine(map, a, b) || clearLine(map, b, a);
 }
 
 /** Ziet a b binnen bereik? */
 export function canSee(map, a, b, range) {
+  const dir = directions[a.facing];
+  if (dir) {
+    const dx = b.x - a.x, dy = b.y - a.y;
+    if (dx * dir.x + dy * dir.y < Math.abs(dx * dir.y - dy * dir.x)) return false;
+  }
   return distance(a, b) <= range && hasLOS(map, a, b);
 }
 
@@ -60,7 +72,7 @@ export function teamVision(map, units, team, range) {
   const seen = new Set();
   for (const u of units) {
     if (!u.alive || u.team !== team) continue;
-    for (const k of visibleTiles(map, u, range)) seen.add(k);
+    for (const k of visibleTiles(map, u, weaponRange(u, range))) seen.add(k);
   }
   return seen;
 }
