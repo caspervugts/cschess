@@ -35,3 +35,11 @@
 
 - [1–4 en 6. Kijkrichting, wapens, geluid, granaten en tactische duelkansen](08-tactiek.md)
 - [5. Camerawerk en animatie tijdens duels](09-duelregie.md)
+
+## Mobiel
+
+- [x] Compacte bovenbalk, volledig bord en actiebalk voor telefoons.
+- [ ] [Touchbediening](12-touchbediening.md)
+- [ ] [Minder informatie tegelijk](13-mobiele-informatie.md)
+- [ ] [Installeren als app en offline spelen](14-pwa.md)
+- [ ] [Mobiele PvP](15-mobiele-pvp.md)

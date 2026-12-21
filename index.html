@@ -4,20 +4,28 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>CS Chess</title>
-  <link rel="stylesheet" href="style.css?v=11">
+  <link rel="stylesheet" href="style.css?v=12">
 </head>
 <body>
   <header>
     <h1>CS Chess</h1>
     <span id="status"></span>
+    <div id="compact-status">
+      <span id="round-status"></span>
+      <span id="alive-status"></span>
+      <span id="bomb-status"></span>
+    </div>
     <div class="tools">
-      <button id="audio" aria-pressed="true">Geluid aan</button>
+      <button id="info-toggle" aria-expanded="false" aria-controls="panel">Info</button>
+      <button id="audio" aria-pressed="true" aria-label="Geluid aan">Geluid aan</button>
       <button id="menu-return">Menu</button>
     </div>
   </header>
 
   <main>
-    <canvas id="board" width="768" height="768"></canvas>
+    <div id="table">
+      <canvas id="board" width="768" height="768"></canvas>
+    </div>
 
     <aside id="panel">
       <p id="peer-state" role="status" hidden></p>
@@ -50,8 +58,8 @@
       </section>
 
       <div class="buttons">
-        <button id="btn-undo" title="Backspace / Z / rechtermuisknop">↶ Stap terug</button>
-        <button id="btn-clear" title="Delete / C">Pad wissen</button>
+        <button id="btn-undo" title="Backspace / Z / rechtermuisknop">↶ <span>Stap </span>terug</button>
+        <button id="btn-clear" title="Delete / C"><span>Pad </span>wissen</button>
         <button id="btn-action" class="action" title="P" hidden></button>
         <button id="btn-confirm" class="primary" title="Enter">Klaar ✓</button>
         <button id="btn-next-round" class="primary" hidden>Volgende ronde →</button>
@@ -60,6 +68,7 @@
 
       <p id="message"></p>
 
+      <div id="extras">
       <h3>Verloop</h3>
       <ol id="event-log"></ol>
 
@@ -126,6 +135,7 @@
           </div>
         </fieldset>
       </details>
+      </div>
     </aside>
   </main>
 
@@ -205,6 +215,6 @@
       }
     }
   </script>
-  <script type="module" src="src/main.js?v=11"></script>
+  <script type="module" src="src/main.js?v=12"></script>
 </body>
 </html>

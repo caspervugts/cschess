@@ -29,6 +29,7 @@ Zie [online spelen, hosting en beperkingen](docs/11-online-pvp.md). Je kunt de g
 ## Openstaande ideeën
 
 - [Economie en meerdere rondes per partij](docs/10-economie.md)
+- [Mobiele verbeteringen](docs/05-roadmap-ideas.md#mobiel)
 
 ## Demo starten
 

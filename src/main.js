@@ -323,7 +323,16 @@ function onNextRound() {
   update();
 }
 
+function setInfo(open) {
+  $("info-toggle").setAttribute("aria-expanded",String(open));
+  document.querySelector("main").classList.toggle("show-info",open);
+  $("info-toggle").textContent = open ? "Terug" : "Info";
+  $("panel").scrollTop = open ? $("extras").offsetTop - $("panel").offsetTop : 0;
+}
+$("info-toggle").onclick = () => setInfo($("info-toggle").getAttribute("aria-expanded") !== "true");
+
 function onRestart() {
+  setInfo(false);
   if (online) {
     peer.close();
     Object.assign(view, online.previousView);
@@ -381,6 +390,7 @@ function startResolve() {
 }
 
 function playAnimation(before, result, replay) {
+  setInfo(false);
   const tickMs = TICK_MS / view.speed;
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const duelMs = (reduced ? 1150 : DUEL_MS) / view.speed;
@@ -728,6 +738,11 @@ function renderPanel() {
   el.status.textContent =
     `Map: ${map.name} · Ronde ${state.round}/${state.config.roundLimit} · T ${alive("T")} – ${alive("CT")} CT${bombText}`;
 
+  $("round-status").textContent = `Ronde ${state.round}/${state.config.roundLimit}`;
+  $("alive-status").textContent = `T ${alive("T")} – ${alive("CT")} CT`;
+  $("bomb-status").textContent = !b ? "" : b.defused ? "Ontmanteld" : b.exploded ? "Ontploft"
+    : `💣 ${b.site} · t/m R${b.explodesAfterRound}`;
+
   $("cloud-status").hidden = !state.clouds.length;
   $("cloud-status").textContent = state.clouds.map(c => `Rook t/m ronde ${c.until}`).join(" · ");
   if (phase === "gameover") setMessage(REASON_TEXT[state.winReason]?.() ?? "");
@@ -743,6 +758,17 @@ function renderPanel() {
       : u.smokeTarget ? "Rook"
       : u.path.length ? `${maxSteps()-left}/${maxSteps()} pt${left === 0 ? " ✓" : ""}`
       : "stilstaan";
+    li.setAttribute("role", "button");
+    li.setAttribute("aria-pressed", String(u.id === ui.selectedId));
+    li.tabIndex = 0;
+    li.onkeydown = event => {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        event.stopPropagation();
+        li.click();
+        el.unitList.querySelector(".selected")?.focus({preventScroll:true});
+      }
+    };
     li.innerHTML = `<span>${u.id} · ${u.weapon}<small>Bereik ${weaponRange(u, state.config.range)} · ${directions[plannedFacing(u)].arrow}</small></span><span class="steps">${what}</span>`;
     li.addEventListener("click", () => { ui.throwing = false; setMessage(""); ui.selectedId = u.id; update(); });
     el.unitList.appendChild(li);
@@ -863,6 +889,7 @@ $("audio").onclick = () => {
   enableSound(audible);
   $("audio").textContent = audible ? "Geluid aan" : "Geluid uit";
   $("audio").setAttribute("aria-pressed",audible);
+  $("audio").setAttribute("aria-label",$("audio").textContent);
   if (audible) sound("bomb");
 };
 $("menu-return").onclick = onRestart;
